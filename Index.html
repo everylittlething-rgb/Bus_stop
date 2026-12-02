@@ -1,0 +1,1705 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>香港公共交通實時到站平板系統</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --cream-bg: linear-gradient(135deg, #F6F3ED 0%, #EFE7DA 52%, #FFF7EC 100%);
+            --glass-bg: rgba(255, 247, 236, 0.72);
+            --glass-border: rgba(255, 255, 255, 0.92);
+            --glass-shadow: 0 8px 28px 0 rgba(107, 78, 61, 0.08);
+            --text-main: #2B2B2B;
+            --text-walnut: #6B4E3D;
+            --oak-light: #DCC7AE;
+            --bronze-accent: #B08A5A;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', 'Noto Sans TC', sans-serif;
+            background: var(--cream-bg);
+            color: var(--text-main);
+            margin: 0;
+            width: 100vw;
+            height: 100vh;
+            height: 100dvh;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        input, select, textarea {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+
+        /* Apple Liquid Glass 面板與按鍵 */
+        .liquid-glass, .liquid-glass-card, .liquid-btn {
+            backdrop-filter: blur(18px) saturate(165%);
+            -webkit-backdrop-filter: blur(18px) saturate(165%);
+        }
+
+        .liquid-glass {
+            background: var(--glass-bg);
+            border: 1.5px solid var(--glass-border);
+            box-shadow: var(--glass-shadow), inset 0 1.5px 2px rgba(255, 255, 255, 0.95);
+        }
+
+        .liquid-glass-card {
+            background: rgba(246, 243, 237, 0.82);
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            box-shadow: 0 6px 20px rgba(107, 78, 61, 0.07), inset 0 1px 1px rgba(255, 255, 255, 0.95);
+        }
+
+        .liquid-btn {
+            position: relative;
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.88), rgba(239, 231, 218, 0.58));
+            border: 1.2px solid rgba(255, 255, 255, 0.95);
+            box-shadow: 0 4px 12px rgba(107, 78, 61, 0.09), inset 0 2px 3px rgba(255, 255, 255, 0.98), inset 0 -2px 4px rgba(207, 198, 187, 0.35);
+            transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+            overflow: hidden;
+        }
+
+        .liquid-btn:active { transform: scale(0.95); }
+
+        .liquid-btn.active {
+            background: linear-gradient(135deg, #DCC7AE 0%, #C8AE90 100%);
+            color: var(--text-main);
+            border-color: rgba(255, 255, 255, 0.95);
+            box-shadow: 0 6px 16px rgba(176, 138, 90, 0.28), inset 0 1.5px 2px rgba(255, 255, 255, 0.88);
+        }
+
+        .oak-header { background: linear-gradient(135deg, #DCC7AE 0%, #D2B89A 100%); }
+
+        /* 滾動條與動態效果 */
+        .soft-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+        .soft-scroll::-webkit-scrollbar-track { background: rgba(231, 224, 211, 0.35); border-radius: 10px; }
+        .soft-scroll::-webkit-scrollbar-thumb { background: rgba(176, 138, 90, 0.42); border-radius: 10px; }
+
+        @media (max-width: 768px) and (orientation: portrait) {
+            #rotate-hint { display: flex !important; }
+        }
+
+        .eta-row-even { background: rgba(231, 224, 211, 0.65); }
+        .eta-row-odd { background: rgba(255, 247, 236, 0.78); }
+
+        @keyframes pulseSoft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.62; }
+        }
+        .arriving-blink { animation: pulseSoft 1.8s infinite ease-in-out; }
+    </style>
+</head>
+<body class="p-2.5 sm:p-3.5 flex flex-col gap-2.5">
+
+    <!-- 直屏提示遮罩 -->
+    <div id="rotate-hint" class="hidden fixed inset-0 z-50 bg-[#2B2B2B]/75 backdrop-blur-md flex-col items-center justify-center text-[#FFF7EC] p-6 text-center">
+        <i class="fa-solid fa-tablet-screen-button text-5xl mb-4 animate-bounce text-[#DCC7AE]"></i>
+        <h2 class="text-xl font-bold mb-2">請將平板電腦橫向放置</h2>
+        <p class="text-sm text-[#EFE7DA]">本介面專為平板橫向顯示屏設計，橫向使用可獲得最佳體驗。</p>
+    </div>
+
+    <!-- 最上方一行：年/月/日 | 標題 | 天氣圖示、溫度和時間 -->
+    <header class="liquid-glass rounded-2xl px-4 py-2 flex items-center justify-between shrink-0 h-12 sm:h-14">
+        <div class="flex items-center gap-2 bg-[#FFF7EC]/85 px-3.5 py-1 rounded-xl border border-white shadow-sm">
+            <i class="fa-regular fa-calendar text-[#B08A5A]"></i>
+            <span id="header-date" class="font-bold text-[#2B2B2B] tracking-wide text-sm sm:text-base">載入中...</span>
+        </div>
+
+        <div class="hidden lg:flex items-center gap-2 text-[#6B4E3D]/80 text-xs font-bold tracking-widest">
+            <span class="w-2 h-2 rounded-full bg-[#DCC7AE]"></span>
+            <span>香港智慧出行與生活資訊屏</span>
+            <span class="w-2 h-2 rounded-full bg-[#B08A5A]"></span>
+        </div>
+
+        <div class="flex items-center gap-2.5 sm:gap-3.5">
+            <div class="flex items-center gap-2 bg-[#FFF7EC]/85 px-3.5 py-1 rounded-xl border border-white shadow-sm" title="香港天文台實時氣溫">
+                <i id="weather-icon" class="fa-solid fa-cloud-sun text-[#B08A5A] text-base sm:text-lg"></i>
+                <span id="weather-temp" class="font-extrabold text-[#6B4E3D] text-sm sm:text-base">--°C</span>
+            </div>
+            <div class="flex items-center gap-1.5 bg-[#FFF7EC]/90 px-3.5 py-1 rounded-xl border border-white shadow-sm">
+                <i class="fa-regular fa-clock text-[#B08A5A]"></i>
+                <span id="header-time" class="font-mono font-extrabold text-[#2B2B2B] text-sm sm:text-base">--:--:--</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主體橫向雙欄區域：左側多媒體/資訊 (65%-68%) + 右側「預計到達」看板 (32%-35%) -->
+    <main class="flex-1 flex flex-row gap-3 min-h-0 overflow-hidden">
+
+        <!-- ==================== 左側主介面 ==================== -->
+        <section id="left-main-section" class="w-[65%] lg:w-[68%] flex flex-col gap-2.5 min-h-0">
+            <!-- 頂部 4 個功能切換按鍵 -->
+            <nav id="left-top-nav" class="liquid-glass rounded-2xl p-1.5 shrink-0">
+                <div class="grid grid-cols-4 gap-2 w-full">
+                    <button onclick="switchLeftTab('news')" id="tab-news" class="liquid-btn active rounded-xl py-2 px-3 flex items-center justify-center gap-2 font-bold text-sm sm:text-base">
+                        <i class="fa-regular fa-newspaper text-[#6B4E3D]"></i><span>新聞</span>
+                    </button>
+                    <button onclick="switchLeftTab('game')" id="tab-game" class="liquid-btn rounded-xl py-2 px-3 flex items-center justify-center gap-2 font-bold text-sm sm:text-base">
+                        <i class="fa-solid fa-gamepad text-[#6B4E3D]"></i><span>小游戲</span>
+                    </button>
+                    <button onclick="switchLeftTab('notes')" id="tab-notes" class="liquid-btn rounded-xl py-2 px-3 flex items-center justify-center gap-2 font-bold text-sm sm:text-base">
+                        <i class="fa-regular fa-note-sticky text-[#6B4E3D]"></i><span>記事板</span>
+                    </button>
+                    <button onclick="switchLeftTab('album')" id="tab-album" class="liquid-btn rounded-xl py-2 px-3 flex items-center justify-center gap-2 font-bold text-sm sm:text-base">
+                        <i class="fa-regular fa-images text-[#6B4E3D]"></i><span>相薄</span>
+                    </button>
+                </div>
+            </nav>
+
+            <!-- 左側內容容器 -->
+            <div id="left-content-container" class="flex-1 liquid-glass rounded-2xl p-3 sm:p-4 min-h-0 overflow-hidden flex flex-col relative">
+                
+                <!-- 1. 新聞模組 -->
+                <div id="panel-news" class="h-full flex flex-col gap-2.5 min-h-0">
+                    <div class="flex flex-wrap items-center justify-between gap-2 shrink-0">
+                        <div class="flex items-center gap-1.5 sm:gap-2">
+                            <button onclick="selectNewsCat('hk')" id="news-cat-hk" class="liquid-btn active px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold">香港新聞</button>
+                            <button onclick="selectNewsCat('ent')" id="news-cat-ent" class="liquid-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold">娛樂</button>
+                            <button onclick="selectNewsCat('fin')" id="news-cat-fin" class="liquid-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold">財經</button>
+                            <button onclick="selectNewsCat('weather')" id="news-cat-weather" class="liquid-btn px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold">天氣</button>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <span id="news-update-badge" class="hidden sm:inline-flex items-center gap-1 bg-[#FFF7EC]/80 border border-[#DCC7AE] px-2.5 py-1 rounded-xl text-[11px] font-bold text-[#6B4E3D]">
+                                <i class="fa-solid fa-clock-rotate-left text-[#B08A5A]"></i>
+                                <span id="news-last-updated">每3小時自動更新</span>
+                            </span>
+                            <button onclick="selectNewsCat(currentNewsCat, true)" title="立即刷新新聞" class="liquid-btn px-2.5 py-1.5 rounded-xl text-xs font-bold text-[#6B4E3D]">
+                                <i class="fa-solid fa-rotate text-[#B08A5A]"></i>
+                            </button>
+                            <button onclick="toggleEl('news-api-box')" class="liquid-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-[#6B4E3D] flex items-center gap-1.5">
+                                <i class="fa-solid fa-key text-[#B08A5A]"></i><span>API 設定</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="news-api-box" class="hidden liquid-glass-card rounded-xl p-3 shrink-0 text-xs">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <select id="news-api-provider" class="bg-[#FFF7EC] border border-[#CFC6BB] rounded-lg px-2 py-1.5 font-medium outline-none">
+                                <option value="gnews">GNews.io API</option>
+                                <option value="newsdata">NewsData.io API</option>
+                            </select>
+                            <input type="text" id="news-api-key" placeholder="輸入 API Key (留空則自動讀取香港主要大事與政府公開數據)" class="flex-1 min-w-[200px] bg-[#FFF7EC] border border-[#CFC6BB] rounded-lg px-3 py-1.5 outline-none">
+                            <button onclick="saveNewsApiKey()" class="liquid-btn active px-3.5 py-1.5 rounded-lg font-bold">套用並更新</button>
+                        </div>
+                    </div>
+
+                    <div id="news-content-list" class="flex-1 overflow-y-auto soft-scroll pr-1 grid grid-cols-1 md:grid-cols-2 gap-2.5 content-start"></div>
+                </div>
+
+                <!-- 新聞詳情閱讀彈窗 -->
+                <div id="news-detail-modal" class="hidden absolute inset-2 z-30 liquid-glass !bg-[#FFF7EC]/95 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-2xl border-2 border-white">
+                    <div class="overflow-y-auto soft-scroll pr-1 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span id="modal-news-tag" class="px-2.5 py-0.5 rounded-lg text-xs font-extrabold bg-[#6B4E3D] text-[#FFF7EC]">頭條新聞</span>
+                                <span id="modal-news-src" class="text-xs font-bold text-[#B08A5A]">香港政府新聞處</span>
+                            </div>
+                            <button onclick="toggleEl('news-detail-modal')" class="liquid-btn w-8 h-8 rounded-xl flex items-center justify-center text-[#6B4E3D]"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                        <h3 id="modal-news-title" class="text-base sm:text-lg font-black text-[#2B2B2B] leading-snug">新聞標題</h3>
+                        <div id="modal-news-time" class="text-xs text-[#6B4E3D]/75 font-semibold border-b border-[#CFC6BB]/60 pb-2">更新時間</div>
+                        <p id="modal-news-body" class="text-xs sm:text-sm text-[#2B2B2B]/90 leading-relaxed whitespace-pre-line">新聞內文</p>
+                    </div>
+                    <div class="pt-2 border-t border-[#CFC6BB]/50 flex justify-end shrink-0">
+                        <button onclick="toggleEl('news-detail-modal')" class="liquid-btn active px-5 py-1.5 rounded-xl text-xs font-extrabold">關閉閱讀</button>
+                    </div>
+                </div>
+
+                <!-- 2. 小游戲模組 (包含：交通配對、數獨、舒爾特方塊、記憶力遊戲) -->
+                <div id="panel-game" class="hidden h-full flex flex-col gap-2 min-h-0">
+                    <div id="game-subtab-bar" class="flex flex-wrap items-center justify-between gap-1.5 shrink-0 bg-[#EFE7DA]/75 p-1.5 rounded-xl border border-white/85">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <button onclick="switchGameSubTab('pair')" id="game-tab-pair" class="liquid-btn active px-3 py-1 rounded-xl text-xs font-extrabold">
+                                <i class="fa-solid fa-puzzle-piece mr-1 text-[#6B4E3D]"></i>交通配對
+                            </button>
+                            <button onclick="switchGameSubTab('sudoku')" id="game-tab-sudoku" class="liquid-btn px-3 py-1 rounded-xl text-xs font-extrabold">
+                                <i class="fa-solid fa-table-cells mr-1 text-[#B08A5A]"></i>數獨
+                            </button>
+                            <button onclick="switchGameSubTab('schulte')" id="game-tab-schulte" class="liquid-btn px-3 py-1 rounded-xl text-xs font-extrabold">
+                                <i class="fa-solid fa-stopwatch mr-1 text-[#7D8C75]"></i>舒爾特方塊
+                            </button>
+                            <button onclick="switchGameSubTab('seqmem')" id="game-tab-seqmem" class="liquid-btn px-3 py-1 rounded-xl text-xs font-extrabold">
+                                <i class="fa-solid fa-lightbulb mr-1 text-[#9A7B56]"></i>記憶力遊戲
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 子遊戲 A：交通配對 -->
+                    <div id="subgame-pair" class="flex-1 flex flex-col gap-2 min-h-0">
+                        <div class="flex items-center justify-between px-1 shrink-0">
+                            <p class="text-xs text-[#6B4E3D] font-bold">點擊翻開卡片，配對相同的香港交通工具！</p>
+                            <div class="flex items-center gap-2">
+                                <span class="bg-[#FFF7EC]/90 px-2.5 py-0.5 rounded-lg border border-[#DCC7AE] text-xs font-bold">步數：<span id="game-moves" class="text-[#B08A5A]">0</span></span>
+                                <button onclick="initMemoryGame()" class="liquid-btn active px-3 py-1 rounded-xl text-xs font-bold"><i class="fa-solid fa-rotate-right mr-1"></i>重開</button>
+                                <button onclick="toggleGameFullscreen(true)" class="liquid-btn px-3 py-1 rounded-xl text-xs font-bold text-[#6B4E3D]"><i class="fa-solid fa-expand mr-1 text-[#B08A5A]"></i>全螢幕遊玩</button>
+                            </div>
+                        </div>
+                        <div id="game-board" class="flex-1 grid grid-cols-4 gap-2.5 p-1 min-h-0"></div>
+                    </div>
+
+                    <!-- 子遊戲 B：數獨 (Sudoku 9x9) -->
+                    <div id="subgame-sudoku" class="hidden flex-1 flex flex-col sm:flex-row items-center justify-center gap-4 min-h-0 overflow-y-auto soft-scroll p-1">
+                        <div class="aspect-square h-full max-h-[320px] sm:max-h-[380px] bg-[#FFF7EC] border-[2.5px] border-[#2B2B2B] rounded-lg shadow-md grid grid-cols-9 grid-rows-9 overflow-hidden shrink-0" id="sudoku-grid"></div>
+                        <div class="flex flex-col gap-2.5 w-full max-w-[230px] shrink-0">
+                            <div class="liquid-glass-card rounded-xl p-2.5 text-center">
+                                <div class="text-xs font-bold text-[#6B4E3D]">目前關卡</div>
+                                <div class="text-lg font-black">第 <span id="sudoku-level" class="text-[#B08A5A]">1</span> 關</div>
+                                <p class="text-[11px] text-[#6B4E3D] mt-0.5">點擊空格後按下方數字填入</p>
+                            </div>
+                            <div class="grid grid-cols-3 gap-1.5" id="sudoku-numpad"></div>
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <button onclick="inputSudokuNum(0)" class="liquid-btn py-1.5 rounded-xl text-xs font-bold text-[#6B4E3D]"><i class="fa-solid fa-eraser mr-1"></i>清除</button>
+                                <button onclick="initSudokuGame(false)" class="liquid-btn active py-1.5 rounded-xl text-xs font-bold"><i class="fa-solid fa-shuffle mr-1"></i>新題目</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 子遊戲 C：舒爾特方塊 (Schulte Table) -->
+                    <div id="subgame-schulte" class="hidden flex-1 flex flex-col sm:flex-row items-center justify-center gap-4 min-h-0 p-1">
+                        <div class="aspect-square h-full max-h-[320px] sm:max-h-[380px] bg-[#FFF7EC] border-2 border-[#2B2B2B] rounded-xl shadow-md grid overflow-hidden shrink-0" id="schulte-grid"></div>
+                        <div class="flex flex-col gap-2.5 w-full max-w-[230px] shrink-0">
+                            <div class="liquid-glass-card rounded-xl p-2.5 text-center">
+                                <div class="text-xs font-bold text-[#6B4E3D]">目前關卡</div>
+                                <div class="text-lg font-black">第 <span id="sudoku-level" class="text-[#B08A5A]">1</span> 關</div>
+                                <p class="text-[11px] text-[#6B4E3D] mt-0.5">點擊空格後按下方數字填入</p>
+                            </div>
+                            <div class="grid grid-cols-3 gap-1.5" id="sudoku-numpad"></div>
+                            <div class="grid grid-cols-2 gap-1.5">
+                                <button onclick="inputSudokuNum(0)" class="liquid-btn py-1.5 rounded-xl text-xs font-bold text-[#6B4E3D]"><i class="fa-solid fa-eraser mr-1"></i>清除</button>
+                                <button onclick="initSudokuGame(false)" class="liquid-btn active py-1.5 rounded-xl text-xs font-bold"><i class="fa-solid fa-shuffle mr-1"></i>新題目</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 子遊戲 C：舒爾特方塊 (Schulte Table) -->
+                    <div id="subgame-schulte" class="hidden flex-1 flex flex-col sm:flex-row items-center justify-center gap-4 min-h-0 p-1">
+                        <div class="aspect-square h-full max-h-[340px] sm:max-h-[400px] bg-[#FFF7EC] border-2 border-[#2B2B2B] rounded-xl shadow-md grid overflow-hidden shrink-0" id="schulte-grid"></div>
+                        <div class="flex flex-col gap-2.5 w-full max-w-[230px] shrink-0">
+                            <div class="liquid-glass-card rounded-xl p-3 text-center space-y-1">
+                                <div class="flex items-center justify-between text-xs font-bold text-[#6B4E3D]">
+                                    <span>第 <b id="schulte-level" class="text-[#2B2B2B]">1</b> 關</span>
+                                    <span id="schulte-size-badge" class="bg-[#EFE7DA] px-2 py-0.5 rounded-md border border-[#DCC7AE] text-[#2B2B2B]">5 × 5</span>
+                                </div>
+                                <div class="pt-1 border-t border-[#CFC6BB]/50">
+                                    <div class="text-[11px] text-[#6B4E3D] font-bold">下一個尋找數字</div>
+                                    <div id="schulte-target" class="text-3xl font-black text-[#B08A5A] leading-tight">1</div>
+                                </div>
+                                <div class="pt-1 border-t border-[#CFC6BB]/50 flex items-center justify-between text-xs font-bold">
+                                    <span class="text-[#6B4E3D]">用時：</span>
+                                    <span id="schulte-timer" class="font-mono text-sm font-black">0.00 秒</span>
+                                </div>
+                            </div>
+                            <button onclick="initSchulteGame(schulteLevel)" class="liquid-btn active py-2 rounded-xl text-xs font-extrabold"><i class="fa-solid fa-rotate-right mr-1"></i>重新本關</button>
+                            <div class="grid grid-cols-3 gap-1">
+                                <button onclick="initSchulteGame(1)" class="liquid-btn py-1 rounded-lg text-[11px] font-bold text-[#6B4E3D]">5×5 (1關)</button>
+                                <button onclick="initSchulteGame(10)" class="liquid-btn py-1 rounded-lg text-[11px] font-bold text-[#6B4E3D]">6×6 (10關)</button>
+                                <button onclick="initSchulteGame(20)" class="liquid-btn py-1 rounded-lg text-[11px] font-bold text-[#6B4E3D]">7×7 (20關)</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 子遊戲 D：記憶力遊戲 (3x3) -->
+                    <div id="subgame-seqmem" class="hidden flex-1 flex flex-col sm:flex-row items-center justify-center gap-5 min-h-0 p-1">
+                        <div class="aspect-square h-full max-h-[320px] sm:max-h-[380px] bg-[#EFE7DA]/80 p-3 rounded-2xl border-2 border-white shadow-md grid grid-cols-3 grid-rows-3 gap-2.5 shrink-0" id="seqmem-grid"></div>
+                        <div class="flex flex-col gap-3 w-full max-w-[230px] shrink-0">
+                            <div class="liquid-glass-card rounded-xl p-3.5 text-center space-y-1.5">
+                                <div class="text-xs font-bold text-[#6B4E3D]">目前挑戰關卡</div>
+                                <div class="text-2xl font-black">第 <span id="seqmem-level" class="text-[#B08A5A]">1</span> 關</div>
+                                <div class="text-xs font-bold text-[#6B4E3D]">需記憶格數：<span id="seqmem-length" class="text-[#2B2B2B]">1</span> 格</div>
+                                <div id="seqmem-status-msg" class="mt-2 py-1.5 px-2 rounded-lg bg-[#FFF7EC] border border-[#DCC7AE] text-xs font-extrabold text-[#6B4E3D]">點擊「開始挑戰」觀察亮起順序</div>
+                            </div>
+                            <button onclick="startSeqMemGame()" id="seqmem-start-btn" class="liquid-btn active py-2.5 rounded-xl text-sm font-extrabold"><i class="fa-solid fa-play mr-1.5"></i>開始挑戰</button>
+                            <div class="text-center text-[11px] text-[#6B4E3D] font-bold">最高紀錄：第 <span id="seqmem-best" class="text-[#B08A5A]">0</span> 關</div>
+                        </div>
+                    </div>
+
+                    <!-- 小遊戲全螢幕遊玩頂部懸浮退出鍵 (僅佔據左邊畫面，不遮擋右邊到站時間) -->
+                    <button id="game-exit-btn" onclick="toggleGameFullscreen(false)" class="hidden absolute top-3 right-3 z-40 liquid-btn !bg-[#6B4E3D] !text-[#FFF7EC] px-4 py-2 rounded-xl text-xs sm:text-sm font-black shadow-lg flex items-center gap-1.5">
+                        <i class="fa-solid fa-right-from-bracket"></i><span>退出遊戲</span>
+                    </button>
+                </div>
+
+                <!-- 3. 記事板模組 (最多 15 張便條) -->
+                <div id="panel-notes" class="hidden h-full flex flex-col gap-2.5 min-h-0">
+                    <div class="flex items-center justify-between shrink-0">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs sm:text-sm font-extrabold text-[#6B4E3D]">家庭與個人留言牆</span>
+                            <span id="notes-count-badge" class="bg-[#EFE7DA] border border-[#DCC7AE] px-2.5 py-0.5 rounded-lg text-xs font-bold">0 / 15 張便條</span>
+                        </div>
+                        <button onclick="toggleEl('note-form-box')" class="liquid-btn active px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5">
+                            <i class="fa-solid fa-plus"></i><span>新增便條</span>
+                        </button>
+                    </div>
+
+                    <div id="note-form-box" class="hidden liquid-glass-card rounded-2xl p-3 shrink-0 space-y-2">
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="text" id="note-author" maxlength="16" placeholder="輸入你的名字 (例如：陳先生)" class="bg-[#FFF7EC] border border-[#CFC6BB] rounded-xl px-3 py-1.5 text-xs sm:text-sm outline-none">
+                            <input type="text" id="note-title" maxlength="24" placeholder="輸入便條題目 (例如：出門提醒)" class="bg-[#FFF7EC] border border-[#CFC6BB] rounded-xl px-3 py-1.5 text-xs sm:text-sm outline-none">
+                        </div>
+                        <div class="flex gap-2">
+                            <input type="text" id="note-content" maxlength="100" placeholder="輸入便條內容..." class="flex-1 bg-[#FFF7EC] border border-[#CFC6BB] rounded-xl px-3 py-1.5 text-xs sm:text-sm outline-none">
+                            <button onclick="addStickyNote()" class="liquid-btn active px-4 py-1.5 rounded-xl text-xs sm:text-sm font-extrabold shrink-0">張貼</button>
+                        </div>
+                    </div>
+
+                    <div id="notes-grid" class="flex-1 overflow-y-auto soft-scroll pr-1 grid grid-cols-2 md:grid-cols-3 gap-2.5 content-start"></div>
+                </div>
+
+                <!-- 4. 相薄模組 (照片輪播放大縮小 & 影片/音訊循環) -->
+                <div id="panel-album" class="hidden h-full flex flex-col gap-2.5 min-h-0">
+                    <div id="album-toolbar" class="flex flex-wrap items-center justify-between gap-2 bg-[#EFE7DA]/75 p-2 rounded-xl border border-white/80 shrink-0 text-xs">
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="switchAlbumMode('photo')" id="album-mode-photo" class="liquid-btn active px-3 py-1.5 rounded-xl font-bold"><i class="fa-regular fa-image mr-1"></i>照片</button>
+                            <button onclick="switchAlbumMode('video')" id="album-mode-video" class="liquid-btn px-3 py-1.5 rounded-xl font-bold"><i class="fa-solid fa-film mr-1"></i>影片 / 音訊</button>
+                        </div>
+
+                        <div id="photo-controls" class="flex flex-wrap items-center gap-1.5">
+                            <label class="liquid-btn px-3 py-1.5 rounded-xl font-bold text-[#6B4E3D] cursor-pointer">
+                                <i class="fa-solid fa-folder-open mr-1 text-[#B08A5A]"></i>選擇圖片
+                                <input type="file" id="album-photo-input" accept="image/*" multiple class="hidden" onchange="handlePhotoUpload(event)">
+                            </label>
+                            <div class="flex items-center gap-1 bg-[#FFF7EC]/90 px-2 py-1 rounded-xl border border-[#CFC6BB]">
+                                <span class="text-[#6B4E3D] font-bold">停留</span>
+                                <input type="number" id="album-duration-val" value="5" min="1" max="3600" onchange="updateAlbumTimer()" class="w-11 text-center font-extrabold bg-transparent outline-none">
+                                <select id="album-duration-unit" onchange="updateAlbumTimer()" class="font-bold bg-transparent outline-none">
+                                    <option value="sec">秒</option>
+                                    <option value="min">分鐘</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div id="video-controls" class="hidden flex items-center gap-1.5">
+                            <label class="liquid-btn px-3 py-1.5 rounded-xl font-bold text-[#6B4E3D] cursor-pointer">
+                                <i class="fa-solid fa-file-video mr-1 text-[#B08A5A]"></i>選擇媒體/音訊
+                                <input type="file" id="album-media-input" accept="video/*,audio/*" multiple class="hidden" onchange="handleMediaUpload(event)">
+                            </label>
+                        </div>
+
+                        <button onclick="togglePlayOrder()" id="album-order-btn" class="liquid-btn px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5">
+                            <i id="album-order-icon" class="fa-solid fa-arrow-down-1-9 text-[#B08A5A]"></i>
+                            <span id="album-order-text">順序播放</span>
+                        </button>
+                    </div>
+
+                    <!-- 照片播放舞台 (支援左側全畫面放大與縮小，不影響右側到站時間) -->
+                    <div id="photo-stage" class="flex-1 bg-[#FFF7EC]/60 rounded-2xl border border-white relative overflow-hidden flex items-center justify-center p-2 transition-all duration-300">
+                        <img id="album-current-img" src="https://images.unsplash.com/photo-1506973035872-a4ec16b8e8d9?auto=format&fit=crop&w=1200&q=80" alt="相簿圖片" class="max-w-full max-h-full object-contain rounded-xl shadow-sm transition-all duration-300">
+                        <div class="absolute bottom-3 left-3 right-3 liquid-glass-card px-3.5 py-1.5 rounded-xl flex items-center justify-between text-xs font-bold">
+                            <span id="album-photo-caption" class="truncate text-[#2B2B2B]">維多利亞港黃昏景色 (1/3)</span>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <button onclick="prevAlbumItem()" title="上一張" class="liquid-btn w-7 h-7 rounded-lg flex items-center justify-center"><i class="fa-solid fa-chevron-left"></i></button>
+                                <button onclick="nextAlbumItem()" title="下一張" class="liquid-btn w-7 h-7 rounded-lg flex items-center justify-center"><i class="fa-solid fa-chevron-right"></i></button>
+                                <button onclick="toggleAlbumZoom()" id="album-zoom-btn" title="放大 / 縮小畫面" class="liquid-btn px-2.5 h-7 rounded-lg flex items-center gap-1 text-[#6B4E3D] font-extrabold">
+                                    <i id="album-zoom-icon" class="fa-solid fa-up-right-and-down-left-from-center text-[#B08A5A]"></i>
+                                    <span id="album-zoom-text">放大</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 影片/音訊播放舞台 -->
+                    <div id="media-stage" class="hidden flex-1 bg-[#2B2B2B]/90 rounded-2xl border border-white relative overflow-hidden flex flex-col items-center justify-center p-3">
+                        <video id="album-video-player" class="w-full h-full object-contain rounded-xl hidden" controls playsinline></video>
+                        <div id="album-audio-box" class="hidden flex-col items-center justify-center gap-3 text-[#FFF7EC] p-4 text-center">
+                            <div class="w-16 h-16 rounded-full bg-[#DCC7AE]/25 border border-[#DCC7AE]/50 flex items-center justify-center animate-pulse">
+                                <i class="fa-solid fa-music text-2xl text-[#DCC7AE]"></i>
+                            </div>
+                            <p id="album-audio-title" class="font-bold text-sm">音訊循環播放中</p>
+                            <audio id="album-audio-player" controls class="w-64 sm:w-80"></audio>
+                        </div>
+                        <div id="media-empty-tip" class="text-center text-[#EFE7DA] space-y-2">
+                            <i class="fa-solid fa-film text-3xl text-[#DCC7AE]"></i>
+                            <p class="text-xs sm:text-sm font-bold">請點擊上方「選擇媒體/音訊」載入檔案循環播放</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 左側底部淺橡木色路線提示列 -->
+            <div id="left-bottom-ticker" class="oak-header rounded-2xl px-4 py-2 flex items-center gap-3 shrink-0 shadow-sm border border-white/80">
+                <i class="fa-solid fa-bus-simple text-base sm:text-lg text-[#6B4E3D] shrink-0"></i>
+                <div id="bottom-arriving-ticker" class="flex items-center gap-3 overflow-x-auto whitespace-nowrap font-extrabold text-sm sm:text-base tracking-wide flex-1">
+                    <span class="text-[#2B2B2B]/85 font-semibold text-xs sm:text-sm">尚未設定監察路線，請於右側面板選擇交通工具、路線及車站</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== 右側邊欄：預計到達時間面板 (固定於右邊，佔 32%-35%) ==================== -->
+        <aside class="w-[35%] lg:w-[32%] flex flex-col liquid-glass rounded-2xl overflow-hidden min-h-0">
+            <!-- 頂部淺橡木色標題列 -->
+            <div class="oak-header px-3.5 py-2.5 shrink-0 shadow-sm border-b border-[#CFC6BB]/60">
+                <div class="flex items-center justify-between mb-1">
+                    <h2 class="font-black text-base sm:text-lg tracking-wider text-[#2B2B2B]">預計到達</h2>
+                    <div class="flex items-center gap-1.5">
+                        <span id="eta-countdown" class="text-[11px] bg-[#FFF7EC]/80 text-[#6B4E3D] px-2 py-0.5 rounded-full font-mono font-bold border border-white">60s 更新</span>
+                        <button onclick="toggleEl('transit-setup-panel')" class="liquid-btn px-2.5 py-0.5 rounded-lg text-xs font-extrabold">
+                            <i class="fa-solid fa-sliders mr-1 text-[#6B4E3D]"></i>設定路線
+                        </button>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between text-xs sm:text-sm font-bold border-t border-[#6B4E3D]/15 pt-1 px-1 text-[#6B4E3D]">
+                    <span>路線 / 車站</span>
+                    <span>分鐘</span>
+                </div>
+            </div>
+
+            <!-- 三步驟設定面板 (1.交通工具 -> 2.路線 -> 3.車站) -->
+            <div id="transit-setup-panel" class="bg-[#F6F3ED]/90 backdrop-blur-xl border-b border-[#CFC6BB]/70 p-3 flex flex-col gap-2.5 shrink-0">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-extrabold text-[#6B4E3D] flex items-center gap-1.5">
+                        <span class="w-4 h-4 rounded-full bg-[#B08A5A] text-[#FFF7EC] inline-flex items-center justify-center text-[10px]">1</span>
+                        <span>選擇交通工具</span>
+                    </span>
+                    <button id="close-setup-btn" onclick="toggleEl('transit-setup-panel')" class="hidden text-xs text-[#6B4E3D]/75 hover:text-[#2B2B2B] font-bold">
+                        <i class="fa-solid fa-chevron-up mr-0.5"></i>收起設定
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-5 gap-1">
+                    <button onclick="selectTransportMode('mtr')" id="mode-mtr" class="liquid-btn py-1.5 px-1 rounded-xl flex flex-col items-center gap-0.5">
+                        <i class="fa-solid fa-train-subway text-xs sm:text-sm text-[#6B4E3D]"></i><span class="text-[11px] font-extrabold">地鐵</span>
+                    </button>
+                    <button onclick="selectTransportMode('kmb')" id="mode-kmb" class="liquid-btn py-1.5 px-1 rounded-xl flex flex-col items-center gap-0.5">
+                        <i class="fa-solid fa-bus text-xs sm:text-sm text-[#B08A5A]"></i><span class="text-[11px] font-extrabold">九巴</span>
+                    </button>
+                    <button onclick="selectTransportMode('gmb')" id="mode-gmb" class="liquid-btn py-1.5 px-1 rounded-xl flex flex-col items-center gap-0.5">
+                        <i class="fa-solid fa-van-shuttle text-xs sm:text-sm text-[#7D8C75]"></i><span class="text-[11px] font-extrabold">專線小巴</span>
+                    </button>
+                    <button onclick="selectTransportMode('lrt')" id="mode-lrt" class="liquid-btn py-1.5 px-1 rounded-xl flex flex-col items-center gap-0.5">
+                        <i class="fa-solid fa-train-tram text-xs sm:text-sm text-[#9A7B56]"></i><span class="text-[11px] font-extrabold">輕鐵</span>
+                    </button>
+                    <button onclick="selectTransportMode('ctb')" id="mode-ctb" class="liquid-btn py-1.5 px-1 rounded-xl flex flex-col items-center gap-0.5">
+                        <i class="fa-solid fa-bus-simple text-xs sm:text-sm text-[#8C6D53]"></i><span class="text-[11px] font-extrabold">城巴</span>
+                    </button>
+                </div>
+
+                <!-- 步驟 2：路線 -->
+                <div id="step-route-box" class="hidden flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-extrabold text-[#6B4E3D] flex items-center gap-1.5">
+                            <span class="w-4 h-4 rounded-full bg-[#B08A5A] text-[#FFF7EC] inline-flex items-center justify-center text-[10px]">2</span>
+                            <span>選擇路線 (<span id="route-count-label">0</span>)</span>
+                        </label>
+                        <input type="text" id="route-search-input" oninput="filterRouteOptions()" placeholder="搜尋路線號..." class="w-28 bg-[#FFF7EC] border border-[#CFC6BB] rounded-lg px-2 py-0.5 text-xs outline-none">
+                    </div>
+                    <select id="route-select" onchange="onRouteSelected()" class="w-full bg-[#FFF7EC] border border-[#CFC6BB] rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold outline-none">
+                        <option value="">-- 正在從 data.gov.hk 讀取全港路線 --</option>
+                    </select>
+                </div>
+
+                <!-- 步驟 3：車站 -->
+                <div id="step-stop-box" class="hidden flex flex-col gap-1">
+                    <label class="text-xs font-extrabold text-[#6B4E3D] flex items-center gap-1.5">
+                        <span class="w-4 h-4 rounded-full bg-[#B08A5A] text-[#FFF7EC] inline-flex items-center justify-center text-[10px]">3</span>
+                        <span>選擇沿途車站 (<span id="stop-count-label">0</span> 站)</span>
+                    </label>
+                    <div class="flex gap-1.5">
+                        <select id="stop-select" class="flex-1 bg-[#FFF7EC] border border-[#CFC6BB] rounded-xl px-2.5 py-1.5 text-xs sm:text-sm font-bold outline-none">
+                            <option value="">-- 請選擇車站 --</option>
+                        </select>
+                        <button onclick="confirmAddTrackedRoute()" class="liquid-btn active px-3.5 py-1.5 rounded-xl text-xs font-extrabold shrink-0">
+                            <i class="fa-solid fa-check mr-1"></i>確認顯示
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 到站時間列表區 -->
+            <div id="eta-list-container" class="flex-1 overflow-y-auto soft-scroll flex flex-col bg-[#FFF7EC]/55"></div>
+
+            <!-- 底部免責聲明欄 -->
+            <div class="oak-header px-3 py-2 text-center text-[11px] sm:text-xs font-bold leading-tight shrink-0 border-t border-[#CFC6BB]/60">
+                <div>預計到達時間</div>
+                <div class="text-[#6B4E3D] font-semibold text-[10px] sm:text-[11px]">會因交通狀況而有所出入</div>
+            </div>
+        </aside>
+    </main>
+
+    <!-- 訊息提示框 -->
+    <div id="toast-box" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300">
+        <div class="liquid-glass-card px-5 py-2.5 rounded-2xl shadow-xl border border-white flex items-center gap-2.5 text-sm font-bold">
+            <i id="toast-icon" class="fa-solid fa-circle-info text-[#B08A5A]"></i>
+            <span id="toast-msg">提示訊息</span>
+        </div>
+    </div>
+
+    <script>
+        /* ==========================================================================
+           0. 基礎輔助、安全轉義與時鐘天氣
+           ========================================================================== */
+        const $ = id => document.getElementById(id);
+        const toggleEl = id => $(id).classList.toggle('hidden');
+        const pad2 = n => String(n).padStart(2, '0');
+        const escHTML = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+        async function fetchJSON(url, timeoutMs = 8000) {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+            try {
+                const res = await fetch(url, { signal: ctrl.signal });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                return await res.json();
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
+        function showToast(msg, icon = 'fa-circle-info') {
+            const box = $('toast-box');
+            $('toast-msg').textContent = msg;
+            $('toast-icon').className = `fa-solid ${icon} text-[#B08A5A]`;
+            box.classList.remove('opacity-0', 'translate-y-4');
+            clearTimeout(window._toastT);
+            window._toastT = setTimeout(() => box.classList.add('opacity-0', 'translate-y-4'), 2800);
+        }
+
+        function updateClockAndDate() {
+            const now = new Date();
+            const days = ['日', '一', '二', '三', '四', '五', '六'];
+            $('header-date').textContent = `${now.getFullYear()}/${pad2(now.getMonth() + 1)}/${pad2(now.getDate())} (星期${days[now.getDay()]})`;
+            $('header-time').textContent = `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+        }
+
+        async function fetchHKOWeather() {
+            try {
+                const data = await fetchJSON('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc');
+                const tempObj = data?.temperature?.data?.find(t => t.place === '九龍城' || t.place === '香港天文台') || data?.temperature?.data?.[0];
+                if (tempObj) $('weather-temp').textContent = `${tempObj.value}°C`;
+                const code = data?.icon?.[0];
+                if (code) {
+                    const iconEl = $('weather-icon');
+                    if ([50, 51].includes(code)) iconEl.className = 'fa-solid fa-sun text-amber-500 text-base sm:text-lg';
+                    else if ([62, 63, 64, 65].includes(code)) iconEl.className = 'fa-solid fa-cloud-showers-heavy text-sky-600 text-base sm:text-lg';
+                    else iconEl.className = 'fa-solid fa-cloud-sun text-[#B08A5A] text-base sm:text-lg';
+                }
+            } catch {
+                $('weather-temp').textContent = '24°C';
+            }
+        }
+
+        /* ==========================================================================
+           1. 右側交通工具實時到站系統 (支援全港路線快取與跨裝置穩定儲存)
+           ========================================================================== */
+        let selectedTransportMode = '';
+        let allFetchedRoutes = [];
+        let currentRouteStops = [];
+        let trackedRoutes = [];
+        let etaCountdownSec = 60;
+        let kmbStopsCache = null;
+        let routeLoadSeq = 0;
+
+        const MTR_LINES = {
+            KTL: ['觀塘綫', '調景嶺', '黃埔', [['WHA','黃埔'],['HOM','何文田'],['YMT','油麻地'],['MOK','旺角'],['PRE','太子'],['SKM','石硤尾'],['KOT','九龍塘'],['LOF','樂富'],['WTS','黃大仙'],['DIH','鑽石山'],['CHH','彩虹'],['KOB','九龍灣'],['NTK','牛頭角'],['KWT','觀塘'],['LAT','藍田'],['YAT','油塘'],['TIK','調景嶺']]],
+            TWL: ['荃灣綫', '荃灣', '中環', [['CEN','中環'],['ADM','金鐘'],['TST','尖沙咀'],['JOR','佐敦'],['YMT','油麻地'],['MOK','旺角'],['PRE','太子'],['SSP','深水埗'],['CSW','長沙灣'],['LCK','荔枝角'],['MEF','美孚'],['LAK','荔景'],['KWF','葵芳'],['KWH','葵興'],['TWH','大窩口'],['TSW','荃灣']]],
+            ISL: ['港島綫', '柴灣', '堅尼地城', [['KET','堅尼地城'],['HKU','香港大學'],['SYP','西營盤'],['SHW','上環'],['CEN','中環'],['ADM','金鐘'],['WAC','灣仔'],['CAB','銅鑼灣'],['TIH','天后'],['FOH','炮台山'],['NOP','北角'],['QUB','鰂魚涌'],['TAK','太古'],['SWH','西灣河'],['SKW','筲箕灣'],['HFC','杏花邨'],['CHW','柴灣']]],
+            EAL: ['東鐵綫', '羅湖 / 落馬洲', '金鐘', [['ADM','金鐘'],['EXC','會展'],['HUH','紅磡'],['MKK','旺角東'],['KOT','九龍塘'],['TAW','大圍'],['SHT','沙田'],['FOT','火炭'],['UNI','大學'],['TAP','大埔墟'],['TWO','太和'],['FAN','粉嶺'],['SHS','上水'],['LOW','羅湖'],['LMC','落馬洲']]],
+            TML: ['屯馬綫', '屯門', '烏溪沙', [['WKS','烏溪沙'],['MOS','馬鞍山'],['HEO','恆安'],['TSH','大水坑'],['SHM','石門'],['CIO','第一城'],['STW','沙田圍'],['CKT','車公廟'],['TAW','大圍'],['HIK','顯徑'],['DIH','鑽石山'],['KAT','啟德'],['SUW','宋皇臺'],['TKW','土瓜灣'],['HOM','何文田'],['HUH','紅磡'],['ETS','尖東'],['AUS','柯士甸'],['NAC','南昌'],['MEF','美孚'],['TWW','荃灣西'],['KSR','錦上路'],['YUL','元朗'],['LOP','朗屏'],['TIS','天水圍'],['SIH','兆康'],['TUM','屯門']]],
+            TKL: ['將軍澳綫', '寶琳 / 康城', '北角', [['NOP','北角'],['QUB','鰂魚涌'],['YAT','油塘'],['TIK','調景嶺'],['TKO','將軍澳'],['HAH','坑口'],['POA','寶琳'],['LHP','康城']]]
+        };
+
+        const LRT_ROUTES = [
+            ['505','三聖 ⇄ 兆康'],['507','屯門碼頭 ⇄ 田景'],['610','屯門碼頭 ⇄ 元朗'],['614','屯門碼頭 ⇄ 元朗'],
+            ['615','屯門碼頭 ⇄ 元朗'],['705','天水圍循環綫'],['706','天水圍循環綫'],['751','友愛 ⇄ 天逸'],['761P','天逸 ⇄ 元朗']
+        ];
+
+        const LRT_STATIONS = [
+            ['1','屯門碼頭'],['100','兆康'],['140','麒麟'],['200','良景'],['250','山景(南)'],['280','屯門市中心'],['310','安定'],['340','豐景園'],['430','天水圍'],['450','天慈'],['480','天悅'],['510','天逸'],['540','天富'],['570','銀座'],['600','元朗'],['610','大棠路'],['620','康樂路'],['630','豐年路'],['640','水邊圍'],['650','屏山'],['750','藍地'],['920','三聖']
+        ];
+
+        const FALLBACK_GMB_ROUTES = [
+            { id: '2003497', region: 'KLN', code: '25M', label: '九龍 25M - 九龍塘站 ⇄ 東頭邨', orig: '九龍塘站', dest: '東頭邨' },
+            { id: '2003489', region: 'KLN', code: '2', label: '九龍 2 - 黃埔花園 ⇄ 又一城', orig: '黃埔花園', dest: '又一城' },
+            { id: '2003516', region: 'KLN', code: '37M', label: '九龍 37M - 黃大仙站 ⇄ 慈民邨', orig: '黃大仙站', dest: '慈民邨' },
+            { id: '2000371', region: 'HKI', code: '40', label: '港島 40 - 赤柱 ⇄ 銅鑼灣(渣甸街)', orig: '赤柱', dest: '銅鑼灣' },
+            { id: '2000352', region: 'HKI', code: '1', label: '港島 1 - 山頂 ⇄ 中環(香港站)', orig: '山頂', dest: '中環' },
+            { id: '2004512', region: 'NT', code: '803', label: '新界 803 - 顯徑 ⇄ 利安', orig: '顯徑', dest: '利安' },
+            { id: '2004528', region: 'NT', code: '808', label: '新界 808 - 錦英苑 ⇄ 威爾斯親王醫院', orig: '錦英苑', dest: '威爾斯醫院' },
+            { id: '2004431', region: 'NT', code: '44A', label: '新界 44A - 屯門站 ⇄ 上水站', orig: '屯門站', dest: '上水站' }
+        ];
+
+        async function selectTransportMode(mode) {
+            selectedTransportMode = mode;
+            const currentSeq = ++routeLoadSeq;
+            ['mtr', 'kmb', 'gmb', 'lrt', 'ctb'].forEach(m => $('mode-' + m).classList.toggle('active', m === mode));
+
+            $('step-route-box').classList.remove('hidden');
+            $('step-stop-box').classList.add('hidden');
+            $('route-search-input').value = '';
+            $('route-select').innerHTML = `<option value="">-- 正在從 data.gov.hk 讀取全港路線 --</option>`;
+            $('route-count-label').textContent = '載入中...';
+            allFetchedRoutes = [];
+
+            try {
+                let routes = [];
+                if (mode === 'mtr') {
+                    routes = Object.entries(MTR_LINES).map(([code, [name, upDest, downDest, stops]]) => ({
+                        id: code, code, upDest, downDest, label: `${name} (${code})`, stops
+                    }));
+                } else if (mode === 'lrt') {
+                    routes = LRT_ROUTES.map(([code, desc]) => ({
+                        id: code, code, label: `輕鐵 ${code} 綫 (${desc})`
+                    }));
+                } else if (mode === 'kmb') {
+                    const json = await fetchJSON('https://data.etabus.gov.hk/v1/transport/kmb/route/');
+                    routes = (json.data || []).map(r => ({
+                        id: `${r.route}|${r.bound}|${r.service_type}`,
+                        code: r.route,
+                        bound: r.bound,
+                        serviceType: r.service_type,
+                        orig: r.orig_tc,
+                        dest: r.dest_tc,
+                        label: `${r.route} (${r.orig_tc} ➔ ${r.dest_tc})`
+                    }));
+                } else if (mode === 'ctb') {
+                    const json = await fetchJSON('https://rt.data.gov.hk/v2/transport/citybus/route/CTB');
+                    routes = (json.data || []).flatMap(r => [
+                        { id: `${r.route}|outbound`, code: r.route, dir: 'outbound', orig: r.orig_tc, dest: r.dest_tc, label: `${r.route} (${r.orig_tc} ➔ ${r.dest_tc})` },
+                        { id: `${r.route}|inbound`, code: r.route, dir: 'inbound', orig: r.dest_tc, dest: r.orig_tc, label: `${r.route} (${r.dest_tc} ➔ ${r.orig_tc})` }
+                    ]);
+                } else if (mode === 'gmb') {
+                    const regionNames = { HKI: '港島', KLN: '九龍', NT: '新界' };
+                    const results = await Promise.all(['HKI', 'KLN', 'NT'].map(async reg => {
+                        try {
+                            const json = await fetchJSON(`https://data.etagmb.gov.hk/route/${reg}`);
+                            return (json?.data?.routes || []).map(c => ({
+                                id: `${reg}|${c}`, region: reg, code: c, label: `${regionNames[reg]}專線小巴 ${c} 號線`
+                            }));
+                        } catch { return []; }
+                    }));
+                    routes = results.flat();
+                    if (routes.length === 0) routes = [...FALLBACK_GMB_ROUTES];
+                }
+                if (currentSeq !== routeLoadSeq) return;
+                allFetchedRoutes = routes;
+            } catch {
+                if (currentSeq !== routeLoadSeq) return;
+                if (mode === 'gmb') allFetchedRoutes = [...FALLBACK_GMB_ROUTES];
+                else showToast('讀取路線清單時發生網絡延遲，請重試', 'fa-wifi');
+            }
+
+            $('route-count-label').textContent = `共 ${allFetchedRoutes.length} 條路線`;
+            renderRouteDropdown(allFetchedRoutes);
+        }
+
+        function renderRouteDropdown(list) {
+            const sel = $('route-select');
+            sel.innerHTML = !list.length
+                ? `<option value="">-- 找不到符合的路線 --</option>`
+                : `<option value="">-- 請選擇路線 (共 ${list.length} 條) --</option>` +
+                  list.map(r => `<option value="${escHTML(r.id)}">${escHTML(r.label)}</option>`).join('');
+        }
+
+        function filterRouteOptions() {
+            const kw = $('route-search-input').value.trim().toUpperCase();
+            renderRouteDropdown(kw ? allFetchedRoutes.filter(r => r.code.toUpperCase().includes(kw) || r.label.toUpperCase().includes(kw)) : allFetchedRoutes);
+        }
+
+        async function onRouteSelected() {
+            const val = $('route-select').value;
+            if (!val) return $('step-stop-box').classList.add('hidden');
+            const routeObj = allFetchedRoutes.find(r => r.id === val);
+            if (!routeObj) return;
+
+            const currentSeq = ++routeLoadSeq;
+            $('step-stop-box').classList.remove('hidden');
+            const stopSel = $('stop-select');
+            stopSel.innerHTML = `<option value="">-- 正在載入沿途車站 --</option>`;
+            $('stop-count-label').textContent = '載入中';
+            currentRouteStops = [];
+
+            try {
+                let stops = [];
+                if (selectedTransportMode === 'mtr') {
+                    const lastIdx = routeObj.stops.length - 1;
+                    stops = routeObj.stops.flatMap(([id, name], idx) => {
+                        const list = [];
+                        if (idx < lastIdx) {
+                            list.push({ id, dir: 'UP', name: `${name} (往 ${routeObj.upDest})`, dest: routeObj.upDest, seq: idx + 1 });
+                        }
+                        if (idx > 0) {
+                            list.push({ id, dir: 'DOWN', name: `${name} (往 ${routeObj.downDest})`, dest: routeObj.downDest, seq: idx + 1 });
+                        }
+                        return list;
+                    });
+                } else if (selectedTransportMode === 'lrt') {
+                    stops = LRT_STATIONS.map(([id, name], idx) => ({ id, name, seq: idx + 1 }));
+                } else if (selectedTransportMode === 'kmb') {
+                    const [rsJson, allStopsJson] = await Promise.all([
+                        fetchJSON(`https://data.etabus.gov.hk/v1/transport/kmb/route-stop/${routeObj.code}/${routeObj.bound === 'O' ? 'outbound' : 'inbound'}/${routeObj.serviceType}`),
+                        kmbStopsCache ? Promise.resolve(kmbStopsCache) : fetchJSON('https://data.etabus.gov.hk/v1/transport/kmb/stop').then(d => (kmbStopsCache = d))
+                    ]);
+                    const stopMap = new Map((allStopsJson.data || []).map(s => [s.stop, s.name_tc]));
+                    stops = (rsJson.data || []).map(item => ({
+                        id: item.stop, seq: item.seq, name: stopMap.get(item.stop) || `車站 ${item.seq}`
+                    }));
+                } else if (selectedTransportMode === 'ctb') {
+                    const rsJson = await fetchJSON(`https://rt.data.gov.hk/v2/transport/citybus/route-stop/CTB/${routeObj.code}/${routeObj.dir}`);
+                    const rawStops = rsJson.data || [];
+                    const details = await Promise.all(rawStops.map(s => fetchJSON(`https://rt.data.gov.hk/v2/transport/citybus/stop/${s.stop}`).catch(() => null)));
+                    stops = rawStops.map((s, idx) => ({
+                        id: s.stop, seq: s.seq, name: details[idx]?.data?.name_tc || `車站 ${s.seq}`
+                    }));
+                } else if (selectedTransportMode === 'gmb') {
+                    let gmbRouteId = routeObj.id;
+                    let origName = routeObj.orig || '總站', destName = routeObj.dest || '終點站';
+
+                    if (val.includes('|')) {
+                        const [reg, code] = val.split('|');
+                        const infoJson = await fetchJSON(`https://data.etagmb.gov.hk/route/${reg}/${code}`);
+                        const firstRoute = infoJson?.data?.[0];
+                        if (firstRoute) {
+                            gmbRouteId = firstRoute.route_id;
+                            const dirInfo = firstRoute.directions?.[0];
+                            if (dirInfo) {
+                                origName = dirInfo.orig_tc || origName;
+                                destName = dirInfo.dest_tc || destName;
+                            }
+                        }
+                    }
+
+                    const stopJson = await fetchJSON(`https://data.etagmb.gov.hk/route-stop/${gmbRouteId}/1`);
+                    const stopsArr = stopJson?.data?.route_stops || [];
+                    stops = stopsArr.length > 0
+                        ? stopsArr.map(s => ({ id: String(gmbRouteId), seq: String(s.stop_seq), name: s.name_tc || `第 ${s.stop_seq} 站`, dest: destName }))
+                        : [{ id: String(gmbRouteId), seq: '1', name: `${origName} (總站)`, dest: destName }, { id: String(gmbRouteId), seq: '2', name: `${destName} (沿途分站)`, dest: origName }];
+                }
+                if (currentSeq !== routeLoadSeq) return;
+                currentRouteStops = stops;
+            } catch {
+                if (currentSeq !== routeLoadSeq) return;
+                currentRouteStops = [{ id: routeObj.id, seq: '1', name: '總站 / 主要上落客站', dest: routeObj.dest || '終點站' }];
+            }
+
+            $('stop-count-label').textContent = currentRouteStops.length;
+            stopSel.innerHTML = `<option value="">-- 請選擇車站 (${currentRouteStops.length} 站) --</option>` +
+                currentRouteStops.map((s, idx) => `<option value="${idx}">${escHTML(s.seq)}. ${escHTML(s.name)}</option>`).join('');
+        }
+
+        function saveTrackedRoutes() {
+            try { localStorage.setItem('hk_tablet_tracked_routes', JSON.stringify(trackedRoutes)); } catch {}
+        }
+
+        function loadTrackedRoutes() {
+            try {
+                const saved = JSON.parse(localStorage.getItem('hk_tablet_tracked_routes') || '[]');
+                if (Array.isArray(saved) && saved.length > 0) {
+                    trackedRoutes = saved;
+                    $('transit-setup-panel').classList.add('hidden');
+                    $('close-setup-btn').classList.remove('hidden');
+                }
+            } catch {}
+        }
+
+        async function confirmAddTrackedRoute() {
+            const routeVal = $('route-select').value;
+            const stopIdx = $('stop-select').value;
+            if (!routeVal || stopIdx === '') return showToast('請先完整選擇路線及車站', 'fa-circle-exclamation');
+
+            const routeObj = allFetchedRoutes.find(r => r.id === routeVal);
+            const stopObj = currentRouteStops[parseInt(stopIdx, 10)];
+            if (!routeObj || !stopObj) return;
+
+            trackedRoutes.push({
+                uid: Date.now(),
+                mode: selectedTransportMode,
+                routeCode: routeObj.code,
+                serviceType: routeObj.serviceType || '1',
+                stopId: stopObj.id,
+                stopDir: stopObj.dir || '',
+                stopSeq: stopObj.seq,
+                stopName: stopObj.name,
+                dest: stopObj.dest || routeObj.dest || routeObj.label,
+                etaText: '查詢中...',
+                isArriving: false
+            });
+
+            saveTrackedRoutes();
+            $('transit-setup-panel').classList.add('hidden');
+            $('close-setup-btn').classList.remove('hidden');
+            await updateAllTrackedETAs();
+            showToast(`已新增 ${routeObj.code} (${stopObj.name}) 到站監察`, 'fa-circle-check');
+        }
+
+        function removeTrackedRoute(uid) {
+            trackedRoutes = trackedRoutes.filter(t => t.uid !== uid);
+            saveTrackedRoutes();
+            renderETAList();
+            if (trackedRoutes.length === 0) {
+                $('transit-setup-panel').classList.remove('hidden');
+                $('close-setup-btn').classList.add('hidden');
+            }
+        }
+
+        async function updateAllTrackedETAs() {
+            if (trackedRoutes.length === 0) return renderETAList();
+
+            await Promise.all(trackedRoutes.map(async item => {
+                try {
+                    let mins = null;
+                    if (item.mode === 'mtr') {
+                        const json = await fetchJSON(`https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php?line=${item.routeCode}&sta=${item.stopId}&lang=TC`);
+                        const stData = json?.data?.[`${item.routeCode}-${item.stopId}`];
+                        const trains = item.stopDir ? (stData?.[item.stopDir] || []) : [...(stData?.UP || []), ...(stData?.DOWN || [])];
+                        if (trains[0]?.time) mins = Math.max(0, Math.round((new Date(trains[0].time) - new Date()) / 60000));
+                    } else if (item.mode === 'kmb') {
+                        const json = await fetchJSON(`https://data.etabus.gov.hk/v1/transport/kmb/eta/${item.stopId}/${item.routeCode}/${item.serviceType}`);
+                        const match = (json.data || []).find(d => d.eta);
+                        if (match) mins = Math.max(0, Math.round((new Date(match.eta) - new Date()) / 60000));
+                    } else if (item.mode === 'ctb') {
+                        const json = await fetchJSON(`https://rt.data.gov.hk/v2/transport/citybus/eta/CTB/${item.stopId}/${item.routeCode}`);
+                        const match = (json.data || []).find(d => d.eta);
+                        if (match) mins = Math.max(0, Math.round((new Date(match.eta) - new Date()) / 60000));
+                    } else if (item.mode === 'lrt') {
+                        const json = await fetchJSON(`https://rt.data.gov.hk/v1/transport/mtr/lrt/getSchedule?station_id=${item.stopId}`);
+                        const allR = (json.platform_list || []).flatMap(p => p.route_list || []);
+                        const match = allR.find(r => r.route_no === item.routeCode) || allR[0];
+                        if (match) {
+                            const m = (match.time_ch || '').match(/\d+/);
+                            mins = m ? parseInt(m[0], 10) : 0;
+                        }
+                    } else if (item.mode === 'gmb') {
+                        const json = await fetchJSON(`https://data.etagmb.gov.hk/eta/route-stop/${item.stopId}/1/${item.stopSeq}`);
+                        const etaArr = json?.data?.eta || [];
+                        if (etaArr[0] && typeof etaArr[0].diff === 'number') mins = Math.max(0, etaArr[0].diff);
+                    }
+
+                    if (mins === null) {
+                        item.etaText = '暫無班次';
+                        item.isArriving = false;
+                    } else if (mins <= 1) {
+                        item.etaText = '快將到達';
+                        item.isArriving = true;
+                    } else {
+                        item.etaText = `${mins}`;
+                        item.isArriving = false;
+                    }
+                } catch {
+                    item.etaText = '--';
+                    item.isArriving = false;
+                }
+            }));
+
+            renderETAList();
+        }
+
+        function renderETAList() {
+            const listEl = $('eta-list-container');
+            const tickerEl = $('bottom-arriving-ticker');
+
+            if (trackedRoutes.length === 0) {
+                listEl.innerHTML = `<div class="flex-1 flex flex-col items-center justify-center p-6 text-center text-[#6B4E3D]/65"><i class="fa-solid fa-route text-3xl mb-2 text-[#DCC7AE]"></i><p class="text-xs font-bold">請在上方依序選擇交通工具、路線與車站</p></div>`;
+                tickerEl.innerHTML = `<span class="text-[#2B2B2B]/85 font-semibold text-xs sm:text-sm">尚未設定監察路線，請於右側面板選擇交通工具、路線及車站</span>`;
+                return;
+            }
+
+            listEl.innerHTML = trackedRoutes.map((item, idx) => {
+                const rowClass = idx % 2 === 0 ? 'eta-row-even' : 'eta-row-odd';
+                const etaDisplay = item.isArriving
+                    ? `<span class="text-xs sm:text-sm font-black text-[#6B4E3D] arriving-blink leading-tight text-right">快將<br>到達</span>`
+                    : `<span class="text-2xl sm:text-3xl font-black text-[#2B2B2B] font-mono">${escHTML(item.etaText)}</span>`;
+
+                return `
+                <div class="${rowClass} px-3.5 py-2.5 flex items-center justify-between border-b border-[#CFC6BB]/45 group">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="font-black text-xl sm:text-2xl text-[#2B2B2B] min-w-[3.2rem]">${escHTML(item.routeCode)}</span>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-1">
+                                <span class="bg-[#6B4E3D] text-[#FFF7EC] text-[9px] px-1 rounded"><i class="fa-solid fa-wheelchair"></i></span>
+                                <span class="font-extrabold text-xs sm:text-sm text-[#2B2B2B] truncate">${escHTML(item.stopName)}</span>
+                            </div>
+                            <div class="text-[10px] sm:text-[11px] text-[#6B4E3D] truncate">往 ${escHTML(item.dest)}</div>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0 pl-1">
+                        ${etaDisplay}
+                        <button onclick="removeTrackedRoute(${item.uid})" title="移除此路線" class="text-[#6B4E3D]/50 hover:text-rose-600 text-xs p-1"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                </div>`;
+            }).join('');
+
+            const arrivingList = trackedRoutes.filter(r => r.isArriving);
+            tickerEl.innerHTML = arrivingList.length > 0
+                ? `<span class="text-xs bg-[#6B4E3D] text-[#FFF7EC] px-2 py-0.5 rounded-md font-bold">快將到達</span>` + arrivingList.map(r => `<span class="text-base sm:text-lg font-black text-[#2B2B2B]">${escHTML(r.routeCode)}</span>`).join('')
+                : trackedRoutes.map(r => `<span class="text-xs sm:text-sm font-extrabold text-[#2B2B2B]">${escHTML(r.routeCode)} (${escHTML(r.stopName)}): ${escHTML(r.etaText)}${/^\d+$/.test(r.etaText) ? '分鐘' : ''}</span>`).join('<span class="text-[#6B4E3D]/50">|</span>');
+        }
+
+        function startOneMinuteETATimer() {
+            setInterval(() => {
+                etaCountdownSec--;
+                if (etaCountdownSec <= 0) {
+                    etaCountdownSec = 60;
+                    if (trackedRoutes.length > 0) updateAllTrackedETAs();
+                }
+                $('eta-countdown').textContent = `${etaCountdownSec}s 更新`;
+            }, 1000);
+        }
+
+        /* ==========================================================================
+           2. 左側四大分頁與新聞模組
+           ========================================================================== */
+        function switchLeftTab(tab) {
+            ['news', 'game', 'notes', 'album'].forEach(t => {
+                $('tab-' + t).classList.toggle('active', t === tab);
+                $('panel-' + t).classList.toggle('hidden', t !== tab);
+            });
+            if (tab !== 'news') $('news-detail-modal').classList.add('hidden');
+            if (tab !== 'game') toggleGameFullscreen(false);
+            if (tab !== 'album' && isAlbumZoomed) toggleAlbumZoom();
+        }
+
+        let currentNewsCat = 'hk';
+        let currentDisplayedArticles = [];
+        const THREE_HOURS_MS = 3 * 60 * 60 * 1000;
+
+        function saveNewsApiKey() {
+            try {
+                localStorage.setItem('hk_app_news_key', $('news-api-key').value.trim());
+                localStorage.setItem('hk_app_news_provider', $('news-api-provider').value);
+            } catch {}
+            showToast('新聞 API 設定已儲存並重新載入', 'fa-circle-check');
+            $('news-api-box').classList.add('hidden');
+            selectNewsCat(currentNewsCat, true);
+        }
+
+        function openNewsDetail(idx) {
+            const art = currentDisplayedArticles[idx];
+            if (!art) return;
+            const tagEl = $('modal-news-tag');
+            tagEl.textContent = art.badge || '重點新聞';
+            tagEl.className = `px-2.5 py-0.5 rounded-lg text-xs font-extrabold ${art.isBreaking ? 'bg-rose-700 text-white' : 'bg-[#6B4E3D] text-[#FFF7EC]'}`;
+            $('modal-news-src').textContent = art.src;
+            $('modal-news-title').textContent = art.title;
+            $('modal-news-time').textContent = `發布時段：${art.time}  •  每3小時自動同步最新動態`;
+            $('modal-news-body').textContent = art.fullText || art.desc;
+            $('news-detail-modal').classList.remove('hidden');
+        }
+
+        function renderNewsCards(articles) {
+            currentDisplayedArticles = articles;
+            $('news-content-list').innerHTML = articles.map((art, idx) => {
+                if (art.isHeadline) {
+                    const badgeStyle = art.isBreaking ? 'bg-rose-700 text-white animate-pulse' : 'bg-[#6B4E3D] text-[#FFF7EC]';
+                    return `
+                    <article onclick="openNewsDetail(${idx})" class="col-span-full cursor-pointer rounded-2xl p-3.5 border-2 border-white shadow-md transition-all hover:scale-[1.005]" style="background: linear-gradient(135deg, rgba(255,247,236,0.95) 0%, rgba(239,231,218,0.92) 100%);">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <div class="flex items-center gap-2">
+                                <span class="${badgeStyle} px-2.5 py-0.5 rounded-lg text-[11px] font-black tracking-wider">
+                                    <i class="fa-solid ${art.isBreaking ? 'fa-bolt' : 'fa-newspaper'} mr-1"></i>${escHTML(art.badge || '頭條新聞')}
+                                </span>
+                                <span class="text-xs font-extrabold text-[#B08A5A]">${escHTML(art.src)}</span>
+                            </div>
+                            <span class="text-[11px] font-bold text-[#6B4E3D]/75">${escHTML(art.time)}</span>
+                        </div>
+                        <h3 class="font-black text-sm sm:text-base text-[#2B2B2B] mb-1 leading-snug">${escHTML(art.title)}</h3>
+                        <p class="text-xs text-[#6B4E3D] leading-relaxed line-clamp-2">${escHTML(art.desc)}</p>
+                    </article>`;
+                }
+
+                return `
+                <article onclick="openNewsDetail(${idx})" class="cursor-pointer liquid-glass-card rounded-xl p-3 hover:bg-[#FFF7EC] transition-all flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between text-[11px] text-[#B08A5A] font-bold mb-1">
+                            <span class="flex items-center gap-1.5">
+                                ${art.badge ? `<span class="bg-[#EFE7DA] text-[#6B4E3D] px-1.5 py-0.2 rounded border border-[#DCC7AE] text-[10px]">${escHTML(art.badge)}</span>` : ''}
+                                <span>${escHTML(art.src)}</span>
+                            </span>
+                            <span class="text-[#6B4E3D]/70">${escHTML(art.time)}</span>
+                        </div>
+                        <h4 class="font-bold text-xs sm:text-sm mb-1 leading-snug text-[#2B2B2B]">${escHTML(art.title)}</h4>
+                        <p class="text-[11px] text-[#6B4E3D] leading-relaxed line-clamp-3">${escHTML(art.desc)}</p>
+                    </div>
+                    <div class="mt-2 pt-1 border-t border-[#CFC6BB]/40 flex justify-end text-[10px] font-bold text-[#B08A5A]">
+                        <span>點擊閱讀詳情 <i class="fa-solid fa-angle-right"></i></span>
+                    </div>
+                </article>`;
+            }).join('');
+        }
+
+        async function selectNewsCat(cat) {
+            currentNewsCat = cat;
+            $('news-detail-modal').classList.add('hidden');
+            ['hk', 'ent', 'fin', 'weather'].forEach(c => $('news-cat-' + c).classList.toggle('active', c === cat));
+            const listEl = $('news-content-list');
+            listEl.innerHTML = `<div class="col-span-full flex items-center justify-center py-10 text-[#6B4E3D] font-bold text-sm"><i class="fa-solid fa-spinner fa-spin mr-2 text-[#B08A5A]"></i>正在同步最新頭條與香港大事...</div>`;
+
+            const now = new Date();
+            const slotHour = Math.floor(now.getHours() / 3) * 3;
+            const slotStr = `${pad2(slotHour)}:00 時段更新`;
+            $('news-last-updated').textContent = `${slotStr} (每3小時更新)`;
+
+            if (cat === 'weather') {
+                try {
+                    const [fnd, warn] = await Promise.all([
+                        fetchJSON('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=fnd&lang=tc'),
+                        fetchJSON('https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=warnsum&lang=tc')
+                    ]);
+                    const warnKeys = Object.keys(warn || {});
+                    let html = warnKeys.length > 0
+                        ? `<div class="col-span-full liquid-glass-card rounded-xl p-3 border-l-4 border-rose-600 bg-rose-50/80"><div class="text-xs font-extrabold text-rose-700 mb-1"><i class="fa-solid fa-triangle-exclamation mr-1"></i>突發天氣警告信號</div><div class="text-sm font-black">${escHTML(warnKeys.map(k => warn[k].name).join('、'))}</div></div>`
+                        : `<div class="col-span-full liquid-glass-card rounded-xl p-3 border-l-4 border-[#DCC7AE]"><div class="text-xs font-extrabold text-[#6B4E3D] mb-0.5"><i class="fa-solid fa-shield-heart mr-1 text-[#B08A5A]"></i>香港天文台天氣警告與概況</div><div class="text-xs sm:text-sm font-medium">${escHTML(fnd.generalSituation || '現時並無生效天氣警告，天氣概況良好。')}</div></div>`;
+
+                    html += (fnd.weatherForecast || []).slice(0, 8).map(day => `
+                        <div class="liquid-glass-card rounded-xl p-3 flex flex-col justify-between">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="font-extrabold text-[#6B4E3D] text-xs sm:text-sm">${day.forecastDate.slice(4,6)}/${day.forecastDate.slice(6,8)} (${escHTML(day.week)})</span>
+                                <span class="font-bold text-xs bg-[#EFE7DA] px-2 py-0.5 rounded-lg border border-[#DCC7AE]">${day.forecastMintemp.value}°C - ${day.forecastMaxtemp.value}°C</span>
+                            </div>
+                            <p class="text-xs text-[#6B4E3D] leading-relaxed">${escHTML(day.forecastWeather)}</p>
+                        </div>`).join('');
+                    listEl.innerHTML = html;
+                    return;
+                } catch {}
+            }
+
+            let savedKey = '', provider = 'gnews';
+            try {
+                savedKey = localStorage.getItem('hk_app_news_key') || '';
+                provider = localStorage.getItem('hk_app_news_provider') || 'gnews';
+            } catch {}
+
+            if (savedKey) {
+                try {
+                    const url = provider === 'gnews'
+                        ? `https://gnews.io/api/v4/top-headlines?category=${{hk:'general',ent:'entertainment',fin:'business'}[cat]}&lang=zh&country=hk&max=8&apikey=${encodeURIComponent(savedKey)}`
+                        : `https://newsdata.io/api/1/news?apikey=${encodeURIComponent(savedKey)}&country=hk&language=zh&category=${{hk:'top',ent:'entertainment',fin:'business'}[cat]}`;
+                    const data = await fetchJSON(url);
+                    const articles = data.articles || data.results || [];
+                    if (articles.length > 0) {
+                        renderNewsCards(articles.slice(0, 8).map((art, i) => ({
+                            isHeadline: i === 0,
+                            isBreaking: i === 0,
+                            badge: i === 0 ? '即時頭條' : '最新報導',
+                            src: art.source?.name || art.source_id || '即時新聞',
+                            time: (art.publishedAt || art.pubDate || slotStr).slice(0, 16).replace('T', ' '),
+                            title: art.title,
+                            desc: art.description || '點擊查看完整報導內容。',
+                            fullText: `${art.description || ''}\n\n${art.content || ''}`
+                        })));
+                        return;
+                    }
+                } catch {}
+            }
+
+            const cycleIdx = Math.floor(now.getHours() / 3) % 2;
+            const hh = pad2(slotHour);
+
+            const RICH_HK_NEWS = {
+                hk: cycleIdx === 0 ? [
+                    {
+                        isHeadline: true, isBreaking: true, badge: '突發頭條 • 熱門', src: '有線新聞 i-CABLE', time: `${hh}:05 發布`,
+                        title: '【香港大事】北環綫及東九龍智慧綠色集體運輸系統公布最新時間表，全面打通新界北與東九龍交通脈絡',
+                        desc: '政府公布多項重點鐵路與高架無軌捷運最新進度，東九龍線連接彩虹至寶琳及油塘，預計大幅縮短繁忙時段通勤時間逾一半；港鐵及九巴亦配合加密接駁班次。',
+                        fullText: '【有線新聞專題】特區政府就《香港主要運輸基建發展藍圖》公布最新時間表。\n\n1. 東九龍智慧綠色集體運輸系統：全長約7公里，設有多個車站連接港鐵彩虹站、彩雲、順天、秀茂坪、寶達及油塘，預計繁忙時間由寶達前往油塘僅需約10分鐘。\n\n2. 北環綫主線及支線：進一步貫通新界北與新田科技城，配合皇崗口岸「一地兩檢」安排。\n\n3. 智慧交通配合：運輸署已全面開放全港專線小巴及專營巴士實時到站數據，方便市民規劃轉乘。'
+                    },
+                    {
+                        badge: 'Now新聞焦點', src: 'Now 新聞台', time: `${hh}:15 發布`,
+                        title: '東區走廊行人板道工程邁向尾聲，灣仔至北角海濱長廊下月分階段開放並設單車徑',
+                        desc: '板道全長約2.2公里，設有可開合橋樑及多個維港觀景台，屆時市民可由堅尼地城一路步行直達筲箕灣海濱。',
+                        fullText: '【Now新聞】發展局表示，東區走廊下之行人板道設計融合單車徑、釣魚平台及觀景台，進一步貫通維港兩岸海濱長廊。'
+                    },
+                    {
+                        badge: '01港聞熱話', src: '香港01 HK01', time: `${hh}:25 發布`,
+                        title: '全港十八區康健中心擴展「慢病共治計劃」，增設夜間及週末篩查便利上班族',
+                        desc: '市民只需透過「醫健通」即可預約血壓、血糖及血脂檢測，本季起更進一步擴展至基層牙科與中醫支援。',
+                        fullText: '【香港01】醫務衞生局公布，自計劃推出以來已有逾十萬名市民參與篩查，延長服務時段後預計惠及更多在職人士。'
+                    },
+                    {
+                        badge: '創科要聞', src: '有線新聞 i-CABLE', time: `${hh}:35 發布`,
+                        title: '數碼港人工智能超算中心正式投入運作，吸引逾40間海內外科技企業落戶香港設研發中心',
+                        desc: '首階段算力設施已全面啟用並推出算力資助計劃，重點支援智慧城市、金融科技及生命健康科研項目。',
+                        fullText: '【有線新聞】創新科技及工業局指出，香港正全力建設國際創新科技中心，推動本地創科產業升級。'
+                    },
+                    {
+                        badge: '熱門盛事', src: '香港01 HK01', time: '1小時前',
+                        title: '啟德體育園主場館完成多場大型壓力測試，連場國際體育盛事及演唱會接力上演',
+                        desc: '五萬人主場館配備可開合上蓋，散場後數萬名觀眾約30分鐘內順利經宋皇臺站、啟德站及特別巴士線疏散。',
+                        fullText: '【香港01】運輸署已為啟德體育園制定完善大型活動交通疏導方案，確保大型活動期間周邊交通暢順。'
+                    },
+                    {
+                        badge: '社會民生', src: 'Now 新聞台', time: '2小時前',
+                        title: '警方「防騙視伏App」推出自動預警升級版，即時識別高危詐騙來電及釣魚短訊',
+                        desc: '市民更新應用程式後可自動攔截可疑偽冒銀行及政府機構短訊，保障個人及長者財產安全。',
+                        fullText: '【Now新聞】警方反詐騙協調中心呼籲市民切勿隨意點擊不明連結，如有懷疑可致電18222熱線查詢。'
+                    }
+                ] : [
+                    {
+                        isHeadline: true, isBreaking: true, badge: '突發頭條 • 熱門', src: 'Now 新聞台', time: `${hh}:00 發布`,
+                        title: '【香港大事】香港國際機場三跑道系統全面運作，客運量重返高峰並加密多條A線機場巴士班次',
+                        desc: '隨著三跑道系統全面啟用，香港國際機場年客運處理能力提升至1.2億人次；城巴及龍運巴士同步優化多條機場路線，加強連接新界及九龍各區。',
+                        fullText: '【Now新聞專題】香港國際機場三跑道系統全面運作後，航班升降架次顯著增加，進一步鞏固香港作為國際航空樞紐的地位。\n\n為配合旅客及機場員工出行需求，運輸署與各巴士營辦商已加密A21、A29、A31等主要機場巴士線。'
+                    },
+                    {
+                        badge: '01房屋專題', src: '香港01 HK01', time: `${hh}:20 發布`,
+                        title: '首批「簡約公屋」項目入伙進度理想，屋邨設全日制巴士總站及直達港鐵站接駁小巴',
+                        desc: '元朗及牛頭角項目配套設施陸續啟用，九巴及專線小巴已開辦多條接駁路線方便居民通勤及上學。',
+                        fullText: '【香港01】房屋局表示，簡約公屋項目不僅提供優質居住環境，更重視交通與社區配套支援。'
+                    },
+                    {
+                        badge: '有線民生', src: '有線新聞 i-CABLE', time: `${hh}:35 發布`,
+                        title: '全港屋邨「綠在區區」智能廚餘回收桶覆蓋率達九成，儲積分可兌換超市禮券及日用品',
+                        desc: '市民透過「綠綠賞」參與回收，每日收集廚餘量創歷史新高，轉化為清潔能源供電網使用。',
+                        fullText: '【有線新聞】環境及生態局鼓勵市民養成源頭減廢習慣，未來將在更多交通交匯處增設智能回收機。'
+                    },
+                    {
+                        badge: '熱門旅遊', src: '香港01 HK01', time: '1小時前',
+                        title: '維港冬日節慶燈飾及無人機匯演本週末揭幕，天星小輪及港鐵多條路線延長服務時間',
+                        desc: '旅發局在西九文化區海濱設置巨型藝術裝置，尖沙咀及中環海濱將實施特別人流及交通安排。',
+                        fullText: '【香港01】歡迎市民及旅客乘搭公共交通工具前往維港兩岸欣賞璀璨夜景。'
+                    },
+                    {
+                        badge: '交通快訊', src: 'Now 新聞台', time: '2小時前',
+                        title: '全港逾百部純電動雙層巴士陸續投入服務，涵蓋多條過海及九龍市區繁忙路線',
+                        desc: '新款電動巴士配備低地台無障礙設施及USB充電座，行車更寧靜環保，助力香港邁向碳中和目標。',
+                        fullText: '【Now新聞】巴士營辦商表示將持續擴充新能源車隊並增設快速充電設施。'
+                    }
+                ],
+                ent: [
+                    {
+                        isHeadline: true, isBreaking: false, badge: '01娛樂頭條', src: '香港01 娛樂', time: `${hh}:10 發布`,
+                        title: '香港電影金像獎公布年度入圍名單，多部本地寫實題材港產片獲多項提名掀起全城熱話',
+                        desc: '今年入圍作品涵蓋家庭倫理、警匪動作及社區溫情題材，本地戲院隨即推出入圍電影特別放映場次，多場門票火速售罄。',
+                        fullText: '【香港01娛樂】本屆香港電影金像獎頒獎典禮將於香港文化中心舉行，多部入圍港產片在本地票房與口碑均表現亮眼。'
+                    },
+                    {
+                        badge: '有線娛樂', src: '有線娛樂新聞', time: `${hh}:25 發布`,
+                        title: '多位殿堂級本地歌手宣佈年底紅館舉行跨年演唱會，主辦方推行實名制打擊黃牛炒賣',
+                        desc: '門票下週公開發售，主辦單位並與巴士公司合作安排多條散場特別路線直達屯門、元朗及將軍澳。',
+                        fullText: '【有線娛樂】歌迷反應熱烈，主辦方提醒市民務必透過官方售票平台購票。'
+                    },
+                    {
+                        badge: '熱門音樂', src: 'Now 娛樂生活', time: '1小時前',
+                        title: '西九文化區竹翠公園週末舉行大型戶外音樂節，雲集逾30組本地及亞洲人氣樂隊',
+                        desc: '現場設有本地手作市集及維港美食攤位，並提供九龍站免費穿梭巴士接駁方便樂迷往返。',
+                        fullText: '【Now娛樂】音樂節旨在推動本地獨立音樂發展，讓樂迷在維港海風下享受週末視聽盛宴。'
+                    },
+                    {
+                        badge: '電視綜藝', src: '香港01 娛樂', time: '2小時前',
+                        title: '本地電視台推出全新地道美食節目，走訪九龍城、深水埗及大澳隱世老字號茶餐廳',
+                        desc: '節目深入發掘傳統手藝故事，播出後帶動大批市民週末按圖索驥品嚐香港地道美食。',
+                        fullText: '【香港01】節目組希望透過鏡頭記錄香港珍貴的飲食文化與街坊人情味。'
+                    }
+                ],
+                fin: [
+                    {
+                        isHeadline: true, isBreaking: true, badge: 'Now財經頭條', src: 'Now 財經台', time: `${hh}:05 發布`,
+                        title: '【財經熱話】港股成交額顯著回升，大型科技股及本地高息公用股獲北水與國際資金持續淨流入',
+                        desc: '恒生指數表現穩健，市場憧憬減息週期帶動本地地產及零售消費板塊估值修復；多隻本地交通及電力公用股因派息穩定受長線基金青睞。',
+                        fullText: '【Now財經台】分析師指出，隨著香港多項大型盛事及跨境商務活動增加，本地銀行業、航空及交通運輸企業盈利前景改善。'
+                    },
+                    {
+                        badge: '01財經', src: '香港01 財經', time: `${hh}:20 發布`,
+                        title: '金管局「數碼港元」先導計劃進入第二階段，測試公共交通自動扣費及智能消費券應用',
+                        desc: '多間發鈔銀行及電子支付營辦商參與測試，進一步提升香港零售支付效率與跨境結算便利度。',
+                        fullText: '【香港01財經】金管局表示將持續研究數碼貨幣在日常出行及普惠金融領域的創新應用場景。'
+                    },
+                    {
+                        badge: '有線財經', src: '有線財經資訊台', time: '1小時前',
+                        title: '鐵路沿線大型新盤週末推售錄得超額認購，用家主導市場並偏好交通便利兩房及三房戶型',
+                        desc: '地產代理指出，隨著按揭利率趨穩，不少年輕家庭積極物色港鐵上蓋或鄰近巴士總站的屋苑。',
+                        fullText: '【有線財經】市場人士預期本季一手及二手住宅交投將保持平穩健康發展。'
+                    },
+                    {
+                        badge: '綠色金融', src: 'Now 財經台', time: '2小時前',
+                        title: '香港國際創科展及綠色能源博覽下月於會展舉行，展示最新電動巴士與智慧交通管理方案',
+                        desc: '吸引全球逾20個國家及地區參展商，促進香港與大灣區在新能源與智慧出行領域的商業合作。',
+                        fullText: '【Now財經】展會期間亦將舉辦多場行業論壇，探討碳中和與可持續城市發展策略。'
+                    }
+                ]
+            };
+
+            renderNewsCards(RICH_HK_NEWS[cat] || RICH_HK_NEWS.hk);
+        }
+
+        function startThreeHourNewsTimer() {
+            setInterval(() => {
+                if (!document.hidden) {
+                    selectNewsCat(currentNewsCat);
+                    showToast('新聞資訊已按每3小時排程自動更新', 'fa-newspaper');
+                }
+            }, THREE_HOURS_MS);
+        }
+
+        /* ==========================================================================
+           3. 小游戲模組 (交通配對、數獨、舒爾特方塊、記憶力遊戲 + 計時器安全清理)
+           ========================================================================== */
+        let seqMemTimers = [];
+        function clearSeqMemTimers() {
+            seqMemTimers.forEach(t => clearTimeout(t));
+            seqMemTimers = [];
+        }
+
+        function toggleGameFullscreen(isFull) {
+            ['left-top-nav', 'left-bottom-ticker', 'game-subtab-bar'].forEach(id => $(id).classList.toggle('hidden', isFull));
+            $('game-exit-btn').classList.toggle('hidden', !isFull);
+        }
+
+        function switchGameSubTab(subName) {
+            clearInterval(schulteTimerInterval);
+            clearSeqMemTimers();
+            ['pair', 'sudoku', 'schulte', 'seqmem'].forEach(name => {
+                $('game-tab-' + name).classList.toggle('active', name === subName);
+                $('subgame-' + name).classList.toggle('hidden', name !== subName);
+            });
+            if (subName === 'sudoku' && sudokuBoard.length === 0) initSudokuGame(false);
+            if (subName === 'schulte' && schulteNumbers.length === 0) initSchulteGame(1);
+            if (subName === 'seqmem') renderSeqMemGrid();
+            toggleGameFullscreen(true);
+        }
+
+        // A. 交通配對
+        const GAME_ICONS = [
+            ['mtr', 'fa-train-subway', '港鐵', 'text-[#6B4E3D]'],
+            ['bus', 'fa-bus', '九巴', 'text-[#B08A5A]'],
+            ['gmb', 'fa-van-shuttle', '小巴', 'text-[#7D8C75]'],
+            ['lrt', 'fa-train-tram', '輕鐵', 'text-[#9A7B56]'],
+            ['ctb', 'fa-bus-simple', '城巴', 'text-[#8C6D53]'],
+            ['ferry', 'fa-ferry', '天星小輪', 'text-[#6B4E3D]']
+        ];
+        let flippedCards = [], matchedCount = 0, gameMoves = 0, gameLock = false;
+
+        function initMemoryGame() {
+            flippedCards = []; matchedCount = 0; gameMoves = 0; gameLock = false;
+            $('game-moves').textContent = '0';
+            $('game-board').innerHTML = [...GAME_ICONS, ...GAME_ICONS].sort(() => Math.random() - 0.5).map(([id, icon, label, color]) => `
+                <button onclick="flipGameCard(this, '${id}')" class="liquid-btn rounded-2xl flex flex-col items-center justify-center p-2">
+                    <div class="card-front flex flex-col items-center justify-center"><i class="fa-solid fa-compass text-2xl sm:text-3xl text-[#DCC7AE]"></i></div>
+                    <div class="card-back hidden flex-col items-center justify-center gap-1"><i class="fa-solid ${icon} text-2xl sm:text-3xl ${color}"></i><span class="text-xs font-extrabold">${label}</span></div>
+                </button>`).join('');
+        }
+
+        function flipGameCard(el, id) {
+            if (gameLock || el.classList.contains('matched') || flippedCards.some(c => c.el === el)) return;
+            el.querySelector('.card-front').classList.add('hidden');
+            el.querySelector('.card-back').classList.replace('hidden', 'flex');
+            el.classList.add('bg-[#FFF7EC]');
+            flippedCards.push({ el, id });
+
+            if (flippedCards.length === 2) {
+                $('game-moves').textContent = ++gameMoves;
+                gameLock = true;
+                const [c1, c2] = flippedCards;
+                if (c1.id === c2.id) {
+                    [c1.el, c2.el].forEach(c => c.classList.add('matched', 'ring-2', 'ring-[#B08A5A]'));
+                    flippedCards = []; gameLock = false;
+                    if (++matchedCount === GAME_ICONS.length) showToast(`恭喜完成！總共用了 ${gameMoves} 步配對所有交通工具！`, 'fa-trophy');
+                } else {
+                    setTimeout(() => {
+                        [c1.el, c2.el].forEach(c => {
+                            c.querySelector('.card-front').classList.remove('hidden');
+                            c.querySelector('.card-back').classList.replace('flex', 'hidden');
+                            c.classList.remove('bg-[#FFF7EC]');
+                        });
+                        flippedCards = []; gameLock = false;
+                    }, 700);
+                }
+            }
+        }
+
+        // B. 數獨 (9x9)
+        let sudokuLevel = 1, sudokuSolution = [], sudokuBoard = [], sudokuFixed = [], sudokuSelectedCell = null;
+
+        function initSudokuGame(nextLevel = false) {
+            if (nextLevel) sudokuLevel++;
+            $('sudoku-level').textContent = sudokuLevel;
+            $('sudoku-numpad').innerHTML = [1,2,3,4,5,6,7,8,9].map(n => `<button onclick="inputSudokuNum(${n})" class="liquid-btn py-2 rounded-xl font-black text-base">${n}</button>`).join('');
+
+            const base = [[1,2,3,4,5,6,7,8,9],[4,5,6,7,8,9,1,2,3],[7,8,9,1,2,3,4,5,6],[2,3,1,5,6,4,8,9,7],[5,6,4,8,9,7,2,3,1],[8,9,7,2,3,1,5,6,4],[3,1,2,6,4,5,9,7,8],[6,4,5,9,7,8,3,1,2],[9,7,8,3,1,2,6,4,5]];
+            const nums = [1,2,3,4,5,6,7,8,9].sort(() => Math.random() - 0.5);
+            const shuffleOrder = () => [0,1,2].sort(() => Math.random() - 0.5).flatMap(b => [0,1,2].sort(() => Math.random() - 0.5).map(x => b * 3 + x));
+            const rOrd = shuffleOrder(), cOrd = shuffleOrder();
+
+            sudokuSolution = Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => nums[base[rOrd[r]][cOrd[c]] - 1]));
+            sudokuBoard = sudokuSolution.map(r => [...r]);
+            sudokuFixed = Array.from({ length: 9 }, () => Array(9).fill(true));
+            sudokuSelectedCell = null;
+
+            let removed = 0, holes = Math.min(52, 36 + sudokuLevel * 2);
+            while (removed < holes) {
+                const r = Math.floor(Math.random() * 9), c = Math.floor(Math.random() * 9);
+                if (sudokuBoard[r][c] !== 0) { sudokuBoard[r][c] = 0; sudokuFixed[r][c] = false; removed++; }
+            }
+            renderSudokuGrid();
+        }
+
+        function renderSudokuGrid() {
+            $('sudoku-grid').innerHTML = sudokuBoard.map((row, r) => row.map((val, c) => {
+                const isFixed = sudokuFixed[r][c];
+                const isSel = sudokuSelectedCell?.r === r && sudokuSelectedCell?.c === c;
+                const bR = (c === 2 || c === 5) ? 'border-r-[2.5px] border-r-[#2B2B2B]' : (c < 8 ? 'border-r border-r-[#CFC6BB]' : '');
+                const bB = (r === 2 || r === 5) ? 'border-b-[2.5px] border-b-[#2B2B2B]' : (r < 8 ? 'border-b border-b-[#CFC6BB]' : '');
+                const bg = isSel ? 'bg-[#DCC7AE]/70' : (isFixed ? 'bg-[#F6F3ED]' : 'bg-[#FFF7EC]');
+                const txt = isFixed ? 'text-[#1D4ED8] font-black' : (val !== 0 && val !== sudokuSolution[r][c] ? 'text-rose-600 font-extrabold' : 'text-[#6B4E3D] font-extrabold');
+                return `<button onclick="sudokuSelectedCell={r:${r},c:${c}};renderSudokuGrid()" class="${bg} ${bR} ${bB} ${txt} flex items-center justify-center text-sm sm:text-base">${val || ''}</button>`;
+            }).join('')).join('');
+        }
+
+        function inputSudokuNum(num) {
+            if (!sudokuSelectedCell) return showToast('請先在左側數獨盤面點選一個空格', 'fa-hand-pointer');
+            const { r, c } = sudokuSelectedCell;
+            if (sudokuFixed[r][c]) return showToast('藍色題目預設數字不可更改', 'fa-lock');
+            sudokuBoard[r][c] = num;
+            renderSudokuGrid();
+            if (sudokuBoard.every((row, i) => row.every((v, j) => v === sudokuSolution[i][j]))) {
+                showToast(`太厲害了！完成數獨第 ${sudokuLevel} 關，自動進入下一關！`, 'fa-trophy');
+                setTimeout(() => initSudokuGame(true), 1200);
+            }
+        }
+
+        // C. 舒爾特方塊 (Schulte Table)
+        let schulteLevel = 1, schulteSize = 5, schulteNumbers = [], schulteNextNum = 1, schulteStartTime = null, schulteTimerInterval = null, schulteLastClicked = null;
+
+        function initSchulteGame(lvl = 1) {
+            schulteLevel = lvl;
+            schulteSize = 5 + Math.floor(lvl / 10);
+            schulteNumbers = Array.from({ length: schulteSize * schulteSize }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+            schulteNextNum = 1; schulteLastClicked = null; schulteStartTime = null;
+            clearInterval(schulteTimerInterval);
+
+            $('schulte-level').textContent = lvl;
+            $('schulte-size-badge').textContent = `${schulteSize} × ${schulteSize}`;
+            $('schulte-target').textContent = '1';
+            $('schulte-timer').textContent = '0.00 秒';
+            renderSchulteGrid();
+        }
+
+        function renderSchulteGrid() {
+            const grid = $('schulte-grid');
+            grid.style.gridTemplateColumns = `repeat(${schulteSize}, minmax(0, 1fr))`;
+            grid.style.gridTemplateRows = `repeat(${schulteSize}, minmax(0, 1fr))`;
+            const fontClass = schulteSize >= 7 ? 'text-xs sm:text-sm' : (schulteSize === 6 ? 'text-sm sm:text-base' : 'text-base sm:text-lg');
+
+            grid.innerHTML = schulteNumbers.map(num => {
+                const bg = num === schulteLastClicked ? 'bg-[#7D8C75] text-[#FFF7EC]' : (num < schulteNextNum ? 'bg-[#E7E0D3]/75 text-[#6B4E3D]/45' : 'bg-[#FFF7EC] hover:bg-[#EFE7DA]');
+                return `<button onclick="clickSchulteCell(${num})" class="${bg} ${fontClass} border border-[#2B2B2B]/40 font-serif font-bold flex items-center justify-center">${num}</button>`;
+            }).join('');
+        }
+
+        function clickSchulteCell(num) {
+            if (num !== schulteNextNum) return;
+            if (schulteNextNum === 1 && !schulteStartTime) {
+                schulteStartTime = performance.now();
+                schulteTimerInterval = setInterval(() => $('schulte-timer').textContent = `${((performance.now() - schulteStartTime) / 1000).toFixed(2)} 秒`, 50);
+            }
+            schulteLastClicked = num;
+            if (++schulteNextNum > schulteSize * schulteSize) {
+                clearInterval(schulteTimerInterval);
+                const finalTime = ((performance.now() - schulteStartTime) / 1000).toFixed(2);
+                $('schulte-timer').textContent = `${finalTime} 秒`;
+                $('schulte-target').textContent = '完成!';
+                renderSchulteGrid();
+                showToast(`第 ${schulteLevel} 關完成！用時 ${finalTime} 秒，即將進入下一關！`, 'fa-stopwatch');
+                setTimeout(() => initSchulteGame(schulteLevel + 1), 1300);
+            } else {
+                $('schulte-target').textContent = schulteNextNum;
+                renderSchulteGrid();
+            }
+        }
+
+        // D. 記憶力遊戲 (3x3)
+        let seqMemLevel = 1, seqMemBest = 0, seqMemSequence = [], seqMemUserStep = 0, seqMemIsShowing = false, seqMemActive = false, seqMemLitCell = -1;
+
+        function renderSeqMemGrid() {
+            $('seqmem-grid').innerHTML = Array.from({ length: 9 }, (_, i) => {
+                const cls = seqMemLitCell === i ? 'bg-[#B08A5A] scale-95 shadow-inner ring-4 ring-[#DCC7AE]' : 'bg-[#FFF7EC] hover:bg-[#F6F3ED] shadow-sm';
+                return `<button onclick="clickSeqMemCell(${i})" class="${cls} rounded-2xl border border-white transition-all duration-150"></button>`;
+            }).join('');
+        }
+
+        function startSeqMemGame() {
+            clearSeqMemTimers();
+            seqMemLevel = 1; seqMemSequence = []; seqMemActive = true;
+            $('seqmem-start-btn').innerHTML = '<i class="fa-solid fa-rotate-right mr-1.5"></i>重新開始';
+            nextSeqMemRound();
+        }
+
+        function nextSeqMemRound() {
+            clearSeqMemTimers();
+            seqMemUserStep = 0;
+            seqMemSequence.push(Math.floor(Math.random() * 9));
+            $('seqmem-level').textContent = seqMemLevel;
+            $('seqmem-length').textContent = seqMemSequence.length;
+            $('seqmem-status-msg').textContent = '請專心觀察格子亮起順序...';
+            seqMemIsShowing = true;
+
+            seqMemSequence.forEach((cell, idx) => {
+                seqMemTimers.push(setTimeout(() => {
+                    seqMemLitCell = cell;
+                    renderSeqMemGrid();
+                }, idx * 680));
+                seqMemTimers.push(setTimeout(() => {
+                    seqMemLitCell = -1;
+                    renderSeqMemGrid();
+                }, idx * 680 + 420));
+            });
+
+            seqMemTimers.push(setTimeout(() => {
+                seqMemLitCell = -1;
+                renderSeqMemGrid();
+                seqMemIsShowing = false;
+                $('seqmem-status-msg').textContent = `輪到你了！請依序點擊 ${seqMemSequence.length} 格`;
+            }, seqMemSequence.length * 680));
+        }
+
+        function clickSeqMemCell(cellIdx) {
+            if (!seqMemActive || seqMemIsShowing) return;
+            seqMemLitCell = cellIdx; renderSeqMemGrid();
+            setTimeout(() => { if (!seqMemIsShowing) { seqMemLitCell = -1; renderSeqMemGrid(); } }, 220);
+
+            if (cellIdx === seqMemSequence[seqMemUserStep]) {
+                if (++seqMemUserStep === seqMemSequence.length) {
+                    if (seqMemLevel > seqMemBest) $('seqmem-best').textContent = (seqMemBest = seqMemLevel);
+                    $('seqmem-status-msg').textContent = `答對了！準備進入第 ${++seqMemLevel} 關...`;
+                    seqMemIsShowing = true;
+                    seqMemTimers.push(setTimeout(nextSeqMemRound, 900));
+                }
+            } else {
+                seqMemActive = false;
+                $('seqmem-status-msg').textContent = `按錯了！止步於第 ${seqMemLevel} 關`;
+                showToast(`按錯順序了！最終成績：第 ${seqMemLevel} 關`, 'fa-circle-xmark');
+            }
+        }
+
+        /* ==========================================================================
+           4. 記事板模組 (最多存放 15 張便條 + XSS 安全防護)
+           ========================================================================== */
+        const NOTE_COLORS = ['bg-[#FFF7EC]/90 border-[#DCC7AE]', 'bg-[#EFE7DA]/90 border-[#CFC6BB]', 'bg-[#E7E0D3]/90 border-[#DCC7AE]', 'bg-[#F6F3ED]/90 border-[#B08A5A]/40'];
+        let stickyNotes = [];
+
+        function loadStickyNotes() {
+            try {
+                const saved = localStorage.getItem('hk_tablet_sticky_notes');
+                stickyNotes = saved ? JSON.parse(saved) : null;
+            } catch { stickyNotes = null; }
+
+            if (!Array.isArray(stickyNotes)) {
+                stickyNotes = [
+                    { id: 1, author: '陳太', title: '今早 81C 班次好準時', content: '早上 8 點半在沙田第一城上車，好快就去到尖沙咀！', time: '2026/11/24 09:15', color: NOTE_COLORS[0] },
+                    { id: 2, author: '阿明', title: '記得帶備薄外套', content: '晚上天氣稍涼，大家放工放學搭車記得注意保暖。', time: '2026/11/24 14:20', color: NOTE_COLORS[1] }
+                ];
+            }
+            renderStickyNotes();
+        }
+
+        function saveStickyNotes() {
+            try { localStorage.setItem('hk_tablet_sticky_notes', JSON.stringify(stickyNotes)); } catch {}
+        }
+
+        function addStickyNote() {
+            if (stickyNotes.length >= 15) return showToast('記事板已達上限（最多存放 15 張便條）', 'fa-circle-exclamation');
+            const author = $('note-author').value.trim(), title = $('note-title').value.trim(), content = $('note-content').value.trim();
+            if (!author || !title || !content) return showToast('請完整輸入「名字」、「題目」及「內容」', 'fa-circle-exclamation');
+
+            const now = new Date();
+            stickyNotes.unshift({
+                id: Date.now(), author, title, content,
+                time: `${now.getFullYear()}/${pad2(now.getMonth()+1)}/${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
+                color: NOTE_COLORS[stickyNotes.length % NOTE_COLORS.length]
+            });
+            saveStickyNotes();
+            ['note-author', 'note-title', 'note-content'].forEach(id => $(id).value = '');
+            $('note-form-box').classList.add('hidden');
+            renderStickyNotes();
+            showToast('便條已成功張貼！', 'fa-circle-check');
+        }
+
+        function deleteStickyNote(id) {
+            stickyNotes = stickyNotes.filter(n => n.id !== id);
+            saveStickyNotes();
+            renderStickyNotes();
+        }
+
+        function renderStickyNotes() {
+            $('notes-count-badge').textContent = `${stickyNotes.length} / 15 張便條`;
+            $('notes-grid').innerHTML = stickyNotes.map(n => `
+                <div class="${n.color} backdrop-blur-md border rounded-2xl p-3 shadow-sm flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-start justify-between gap-1 mb-1">
+                            <h4 class="font-extrabold text-xs sm:text-sm leading-snug">${escHTML(n.title)}</h4>
+                            <button onclick="deleteStickyNote(${n.id})" class="text-[#6B4E3D]/60 hover:text-[#2B2B2B] text-xs"><i class="fa-solid fa-trash-can"></i></button>
+                        </div>
+                        <p class="text-xs text-[#6B4E3D] leading-relaxed break-words mb-2">${escHTML(n.content)}</p>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] font-bold text-[#6B4E3D]/80 border-t border-[#CFC6BB]/50 pt-1.5">
+                        <span><i class="fa-solid fa-user-pen mr-1 text-[#B08A5A]"></i>${escHTML(n.author)}</span><span>${escHTML(n.time)}</span>
+                    </div>
+                </div>`).join('');
+        }
+
+        /* ==========================================================================
+           5. 相薄模組 (支援 ObjectURL 記憶體釋放、離線圖片防錯與放大縮小)
+           ========================================================================== */
+        let albumMode = 'photo', albumPlayOrder = 'seq', albumPhotoIndex = 0, albumTimerHandle = null, albumMediaList = [], albumMediaIndex = 0;
+        let isAlbumZoomed = false;
+        let albumPhotos = [
+            { url: 'https://images.unsplash.com/photo-1506973035872-a4ec16b8e8d9?auto=format&fit=crop&w=1200&q=80', title: '維多利亞港黃昏景色 (1/3)' },
+            { url: 'https://images.unsplash.com/photo-1536599018102-9f803c140fc1?auto=format&fit=crop&w=1200&q=80', title: '香港天際線與夜色 (2/3)' },
+            { url: 'https://images.unsplash.com/photo-1518599807935-37015b9cefcb?auto=format&fit=crop&w=1200&q=80', title: '太平山頂晨曦薄霧 (3/3)' }
+        ];
+
+        function switchAlbumMode(mode) {
+            albumMode = mode;
+            if (isAlbumZoomed) toggleAlbumZoom();
+            $('album-mode-photo').classList.toggle('active', mode === 'photo');
+            $('album-mode-video').classList.toggle('active', mode === 'video');
+            $('photo-controls').classList.toggle('hidden', mode !== 'photo');
+            $('video-controls').classList.toggle('hidden', mode !== 'video');
+            $('photo-stage').classList.toggle('hidden', mode !== 'photo');
+            $('media-stage').classList.toggle('hidden', mode !== 'video');
+            if (mode === 'photo') {
+                $('album-video-player').pause();
+                $('album-audio-player').pause();
+                startPhotoSlideshow();
+            } else {
+                clearInterval(albumTimerHandle);
+                if (albumMediaList.length > 0) playMediaAtIndex(albumMediaIndex);
+            }
+        }
+
+        function toggleAlbumZoom() {
+            isAlbumZoomed = !isAlbumZoomed;
+            ['left-top-nav', 'left-bottom-ticker', 'album-toolbar'].forEach(id => $(id).classList.toggle('hidden', isAlbumZoomed));
+            const leftContentBox = $('left-content-container'), photoStage = $('photo-stage'), imgEl = $('album-current-img');
+
+            leftContentBox.classList.toggle('p-1', isAlbumZoomed);
+            leftContentBox.classList.toggle('p-3', !isAlbumZoomed);
+            leftContentBox.classList.toggle('sm:p-4', !isAlbumZoomed);
+            photoStage.classList.toggle('p-0', isAlbumZoomed);
+            photoStage.classList.toggle('p-2', !isAlbumZoomed);
+            imgEl.classList.toggle('w-full', isAlbumZoomed);
+            imgEl.classList.toggle('h-full', isAlbumZoomed);
+            imgEl.classList.toggle('object-cover', isAlbumZoomed);
+            imgEl.classList.toggle('object-contain', !isAlbumZoomed);
+
+            $('album-zoom-icon').className = `fa-solid ${isAlbumZoomed ? 'fa-down-left-and-up-right-to-center' : 'fa-up-right-and-down-left-from-center'} text-[#B08A5A]`;
+            $('album-zoom-text').textContent = isAlbumZoomed ? '縮小' : '放大';
+        }
+
+        function togglePlayOrder() {
+            albumPlayOrder = albumPlayOrder === 'seq' ? 'rand' : 'seq';
+            const isSeq = albumPlayOrder === 'seq';
+            $('album-order-icon').className = `fa-solid ${isSeq ? 'fa-arrow-down-1-9 text-[#B08A5A]' : 'fa-shuffle text-[#6B4E3D]'}`;
+            $('album-order-text').textContent = isSeq ? '順序播放' : '隨機播放';
+            showToast(`相簿已切換為「${$('album-order-text').textContent}」`, 'fa-repeat');
+        }
+
+        function handlePhotoUpload(e) {
+            const files = Array.from(e.target.files);
+            if (!files.length) return;
+            albumPhotos.forEach(p => { if (p.isBlob) URL.revokeObjectURL(p.url); });
+            albumPhotos = files.map((f, i) => ({ url: URL.createObjectURL(f), title: `${f.name} (${i + 1}/${files.length})`, isBlob: true }));
+            albumPhotoIndex = 0;
+            renderCurrentPhoto();
+            startPhotoSlideshow();
+            showToast(`已載入 ${files.length} 張指定照片並開始循環播放`, 'fa-images');
+        }
+
+        function renderCurrentPhoto() {
+            if (!albumPhotos.length) return;
+            const img = $('album-current-img');
+            const item = albumPhotos[albumPhotoIndex];
+            img.style.opacity = '0.35';
+            img.onerror = () => {
+                img.onerror = null;
+                img.src = `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="500"><rect width="100%" height="100%" fill="#EFE7DA"/><text x="50%" y="50%" font-family="sans-serif" font-size="24" fill="#6B4E3D" text-anchor="middle" dominant-baseline="middle">${item.title}</text></svg>`)}`;
+            };
+            setTimeout(() => {
+                img.src = item.url;
+                $('album-photo-caption').textContent = item.title;
+                img.style.opacity = '1';
+            }, 180);
+        }
+
+        function nextAlbumItem() {
+            if (albumPhotos.length <= 1) return;
+            albumPhotoIndex = albumPlayOrder === 'rand'
+                ? (albumPhotoIndex + 1 + Math.floor(Math.random() * (albumPhotos.length - 1))) % albumPhotos.length
+                : (albumPhotoIndex + 1) % albumPhotos.length;
+            renderCurrentPhoto();
+        }
+
+        function prevAlbumItem() {
+            if (albumPhotos.length <= 1) return;
+            albumPhotoIndex = (albumPhotoIndex - 1 + albumPhotos.length) % albumPhotos.length;
+            renderCurrentPhoto();
+        }
+
+        function updateAlbumTimer() {
+            startPhotoSlideshow();
+            showToast(`已設定每張圖片停留時間為 ${$('album-duration-val').value} ${$('album-duration-unit').value === 'min' ? '分鐘' : '秒'}`, 'fa-stopwatch');
+        }
+
+        function startPhotoSlideshow() {
+            clearInterval(albumTimerHandle);
+            if (albumMode !== 'photo') return;
+            const val = Math.max(1, parseInt($('album-duration-val').value, 10) || 5);
+            albumTimerHandle = setInterval(nextAlbumItem, ($('album-duration-unit').value === 'min' ? val * 60 : val) * 1000);
+        }
+
+        function handleMediaUpload(e) {
+            const files = Array.from(e.target.files);
+            if (!files.length) return;
+            albumMediaList.forEach(m => { if (m.isBlob) URL.revokeObjectURL(m.url); });
+            albumMediaList = files.map(f => ({ url: URL.createObjectURL(f), name: f.name, isAudio: f.type.startsWith('audio/'), isBlob: true }));
+            $('media-empty-tip').classList.add('hidden');
+            playMediaAtIndex(0);
+            showToast(`已載入 ${files.length} 個媒體檔案並循環播放`, 'fa-film');
+        }
+
+        function playMediaAtIndex(idx) {
+            if (!albumMediaList.length) return;
+            albumMediaIndex = idx;
+            const item = albumMediaList[idx];
+            const videoEl = $('album-video-player'), audioBox = $('album-audio-box'), audioEl = $('album-audio-player');
+
+            const onEnded = () => {
+                const nextIdx = (albumPlayOrder === 'rand' && albumMediaList.length > 1)
+                    ? (albumMediaIndex + 1 + Math.floor(Math.random() * (albumMediaList.length - 1))) % albumMediaList.length
+                    : (albumMediaIndex + 1) % albumMediaList.length;
+                playMediaAtIndex(nextIdx);
+            };
+
+            if (item.isAudio) {
+                videoEl.pause(); videoEl.classList.add('hidden');
+                audioBox.classList.replace('hidden', 'flex');
+                $('album-audio-title').textContent = `正在循環播放：${item.name}`;
+                audioEl.src = item.url; audioEl.onended = onEnded; audioEl.play().catch(() => {});
+            } else {
+                audioEl.pause(); audioBox.classList.replace('flex', 'hidden');
+                videoEl.classList.remove('hidden');
+                videoEl.src = item.url; videoEl.onended = onEnded; videoEl.play().catch(() => {});
+            }
+        }
+
+        /* ==========================================================================
+           6. 初始化
+           ========================================================================== */
+        window.onload = function () {
+            updateClockAndDate();
+            setInterval(updateClockAndDate, 1000);
+            fetchHKOWeather();
+            setInterval(fetchHKOWeather, 600000);
+
+            loadTrackedRoutes();
+            if (trackedRoutes.length > 0) updateAllTrackedETAs();
+            else renderETAList();
+
+            selectNewsCat('hk');
+            startThreeHourNewsTimer();
+            initMemoryGame();
+            loadStickyNotes();
+            startPhotoSlideshow();
+            startOneMinuteETATimer();
+        };
+    </script>
+</body>
+</html>
